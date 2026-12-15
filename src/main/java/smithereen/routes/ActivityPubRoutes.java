@@ -724,7 +724,7 @@ public class ActivityPubRoutes{
 		if(actor.status==null || actor.status.isExpired())
 			throw new ObjectNotFoundException();
 		long ts=safeParseLong(req.params(":statusID"));
-		if(actor.status.updatedAt().getEpochSecond()!=ts)
+		if(actor.status.updatedAt.getEpochSecond()!=ts)
 			throw new ObjectNotFoundException();
 		return ActivityPubActorStatus.fromNativeStatus(actor.status, actor);
 	}

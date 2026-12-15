@@ -16,7 +16,7 @@ public class StatusMethods{
 		if(owner instanceof Group g){
 			ctx.getPrivacyController().enforceUserAccessToGroupProfile(actx.hasPermission(ClientAppPermission.GROUPS_READ) ? actx.self.user : null, g);
 		}
-		return new TextStatus(owner.status==null ? null : owner.status.text());
+		return new TextStatus(owner.status==null ? null : owner.status.text);
 	}
 
 	public static Object set(ApplicationContext ctx, ApiCallContext actx){

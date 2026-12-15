@@ -172,6 +172,7 @@ public class Group extends Actor{
 			JsonObject o=JsonParser.parseString(fields).getAsJsonObject();
 			if(o.has("status")){
 				status=Utils.gson.fromJson(o.get("status"), ActorStatus.class);
+				status.ownerID=getOwnerID();
 			}
 			if(o.has("wall"))
 				wallState=Utils.enumValue(o.get("wall").getAsString(), GroupFeatureState.class);

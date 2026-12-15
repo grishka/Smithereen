@@ -1027,16 +1027,16 @@ public class UsersController{
 	}
 
 	public String updateStatus(User self, String status){
-		ActorStatus result=updateStatus(self, new ActorStatus(status, Instant.now(), null, null));
-		return result==null ? null : result.text();
+		ActorStatus result=updateStatus(self, new ActorStatus(status, Instant.now(), null, null, self.getOwnerID()));
+		return result==null ? null : result.text;
 	}
 
 	public ActorStatus updateStatus(User self, ActorStatus status){
 		ActorStatus prev=self.status;
-		if(status!=null && StringUtils.isNotEmpty(status.text()) && !status.isExpired()){
-			if(status.text().length()>100)
-				status=status.withText(TextProcessor.truncateOnWordBoundary(status.text(), 100)+"...");
-			if(self.status!=null && self.status.text().equals(status.text()))
+		if(status!=null && StringUtils.isNotEmpty(status.text) && !status.isExpired()){
+			if(status.text.length()>100)
+				status.text=TextProcessor.truncateOnWordBoundary(status.text, 100)+"...";
+			if(self.status!=null && self.status.text.equals(status.text))
 				return status;
 			self.status=status;
 		}else{
@@ -1049,8 +1049,11 @@ public class UsersController{
 			if(self instanceof ForeignUser){
 				if(prev!=null)
 					FederationStorage.deleteFromApIdIndex(ObjectLinkResolver.ObjectType.USER_STATUS, self.id);
-				if(status!=null && status.apId()!=null)
-					FederationStorage.addToApIdIndex(status.apId(), ObjectLinkResolver.ObjectType.USER_STATUS, self.id);
+				if(status!=null){
+					if(status.apId!=null){
+						FederationStorage.addToApIdIndex(status.apId, ObjectLinkResolver.ObjectType.USER_STATUS, self.id);
+					}
+				}
 			}
 		}catch(SQLException x){
 			throw new InternalServerErrorException(x);

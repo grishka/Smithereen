@@ -125,7 +125,7 @@ public class ApiUser{
 		if(fields.contains(Field.SCREEN_NAME))
 			screenName=user.username;
 		if(fields.contains(Field.STATUS) && user.status!=null && !user.status.isExpired())
-			status=user.status.text();
+			status=user.status.text;
 		if(fields.contains(Field.URL))
 			url=user.url.toString();
 
