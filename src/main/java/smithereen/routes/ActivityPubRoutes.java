@@ -1132,7 +1132,9 @@ public class ActivityPubRoutes{
 	private static void maybeReplaceObjectWithLink(Activity activity){
 		// In most cases, activities should contain a link as their `object`. In case we get an inlined object instead,
 		// replace it with its ID to make sure the object is re-fetched from its origin server.
-		if(activity.getClass().getAnnotation(AllowsInlinedObjects.class)!=null || activity.object.object==null || activity.object.object instanceof Activity)
+		if(activity.getClass().getAnnotation(AllowsInlinedObjects.class)!=null || activity.object.object==null || activity.object.object instanceof Activity || activity.object.object.activityPubID==null)
+			return;
+		if(uriHostMatches(activity.object.object.activityPubID, activity.actor.getObjectID()))
 			return;
 		activity.object=new LinkOrObject(activity.object.getObjectID());
 		LOG.debug("Replaced inlined object {} in {} activity with its ID", activity.object.link, activity.getType());
