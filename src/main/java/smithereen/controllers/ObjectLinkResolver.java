@@ -28,6 +28,7 @@ import smithereen.Config;
 import smithereen.LruCache;
 import smithereen.Utils;
 import smithereen.activitypub.ActivityPub;
+import smithereen.activitypub.objects.ActivityPubActorStatus;
 import smithereen.activitypub.objects.ActivityPubApplication;
 import smithereen.activitypub.objects.ActivityPubBoardTopic;
 import smithereen.activitypub.objects.ActivityPubObject;
@@ -124,6 +125,10 @@ public class ObjectLinkResolver{
 		if(id==0)
 			throw new ObjectNotFoundException();
 		return context.getGroupsController().getLocalGroupOrThrow(id);
+	}
+
+	private Actor getActor(int ownerID){
+		return ownerID>0 ? context.getUsersController().getUserOrThrow(ownerID) : context.getGroupsController().getGroupOrThrow(-ownerID);
 	}
 
 	public ActivityPubObject resolve(URI link){
@@ -362,13 +367,15 @@ public class ObjectLinkResolver{
 					}
 					if(tid.type==ObjectType.USER_STATUS && expectedType.isAssignableFrom(ActorStatus.class)){
 						User user=context.getUsersController().getUserOrThrow(tid.idInt());
-						if(user.status!=null && link.equals(user.status.apId()))
-							return ensureTypeAndCast(user.status, expectedType);
+						if(user.status!=null){
+							if(link.equals(user.status.apId)) return ensureTypeAndCast(user.status, expectedType);
+						}
 					}
 					if(tid.type==ObjectType.GROUP_STATUS && expectedType.isAssignableFrom(ActorStatus.class)){
 						Group group=context.getGroupsController().getGroupOrThrow(tid.idInt());
-						if(group.status!=null && link.equals(group.status.apId()))
-							return ensureTypeAndCast(group.status, expectedType);
+						if(group.status!=null){
+							if(link.equals(group.status.apId)) return ensureTypeAndCast(group.status, expectedType);
+						}
 					}
 					if(tid.type==ObjectType.BOARD_TOPIC && expectedType.isAssignableFrom(BoardTopic.class)){
 						BoardTopic topic=context.getBoardController().getTopicIgnoringPrivacy(tid.id);
@@ -542,6 +549,8 @@ public class ObjectLinkResolver{
 			return type.cast(ActivityPubPhoto.fromNativePhoto(p, context.getPhotosController().getAlbumIgnoringPrivacy(p.albumID), context));
 		}else if(type.isAssignableFrom(ActivityPubBoardTopic.class) && o instanceof BoardTopic t){
 			return type.cast(ActivityPubBoardTopic.fromNativeTopic(t, context));
+		}else if(type.isAssignableFrom(ActivityPubActorStatus.class) && o instanceof ActorStatus as){
+			return type.cast(ActivityPubActorStatus.fromNativeStatus(as, getActor(as.ownerID)));
 		}
 		throw new UnsupportedRemoteObjectTypeException("Native type "+o.getClass().getName()+" does not have an ActivityPub representation");
 	}
@@ -559,6 +568,8 @@ public class ObjectLinkResolver{
 			return type.cast(t.asNativeTopic(context));
 		}else if(o instanceof ActivityPubApplication a && type.isAssignableFrom(ClientApp.class)){
 			return type.cast(a.asNativeApp(context));
+		}else if(o instanceof ActivityPubActorStatus as && type.isAssignableFrom(ActorStatus.class)){
+			return type.cast(as.asNativeStatus(context));
 		}else if(type.isAssignableFrom(o.getClass())){
 			return type.cast(o);
 		}

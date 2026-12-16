@@ -4,7 +4,9 @@ import com.google.gson.JsonObject;
 
 import smithereen.activitypub.SerializerContext;
 import smithereen.activitypub.objects.Activity;
+import smithereen.activitypub.objects.AllowsInlinedObjects;
 
+@AllowsInlinedObjects
 public class TopicRenameRequest extends Activity{
 	@Override
 	public String getType(){

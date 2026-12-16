@@ -112,6 +112,7 @@ import smithereen.activitypub.objects.ActivityPubObject;
 import smithereen.activitypub.objects.ActivityPubPhoto;
 import smithereen.activitypub.objects.ActivityPubPhotoAlbum;
 import smithereen.activitypub.objects.Actor;
+import smithereen.activitypub.objects.AllowsInlinedObjects;
 import smithereen.activitypub.objects.CollectionPage;
 import smithereen.activitypub.objects.CollectionQueryResult;
 import smithereen.activitypub.objects.ForeignActor;
@@ -723,7 +724,7 @@ public class ActivityPubRoutes{
 		if(actor.status==null || actor.status.isExpired())
 			throw new ObjectNotFoundException();
 		long ts=safeParseLong(req.params(":statusID"));
-		if(actor.status.updatedAt().getEpochSecond()!=ts)
+		if(actor.status.updatedAt.getEpochSecond()!=ts)
 			throw new ObjectNotFoundException();
 		return ActivityPubActorStatus.fromNativeStatus(actor.status, actor);
 	}
@@ -774,6 +775,7 @@ public class ActivityPubRoutes{
 	}
 
 	public static Object nodeInfo(Request req, Response resp) throws SQLException{
+		resp.header("Access-Control-Allow-Origin", "*");
 		String ver=req.pathInfo().substring(req.pathInfo().length()-3);
 		resp.type("application/json; profile=\"http://nodeinfo.diaspora.software/ns/schema/"+ver+"#\"");
 
@@ -1015,6 +1017,7 @@ public class ActivityPubRoutes{
 
 			// Match more thoroughly
 			ActivityPubObject aobj;
+			maybeReplaceObjectWithLink(activity);
 			if(activity.object.object!=null){
 				aobj=activity.object.object;
 				// special case: Mastodon sends Delete{Tombstone} for post deletions
@@ -1049,22 +1052,27 @@ public class ActivityPubRoutes{
 					aobj=ctx.getObjectLinkResolver().resolve(activity.object.link, ActivityPubObject.class, allowFetching, !allowFetching, false, collectionOwner, true);
 				}
 			}
+			ActivityPubObject nestedObject=null, doublyNestedObject=null;
 			for(ActivityTypeHandlerRecord r:typeHandlers){
 				if(r.actorClass.isInstance(actor)){
 					if(r.activityClass.isInstance(activity)){
 						if(r.nestedActivityClass!=null && aobj instanceof Activity nestedActivity && r.nestedActivityClass.isInstance(aobj)){
-							ActivityPubObject nestedObject;
-							if(nestedActivity.object.object!=null)
-								nestedObject=nestedActivity.object.object;
-							else
-								nestedObject=ctx.getObjectLinkResolver().resolve(nestedActivity.object.link);
+							maybeReplaceObjectWithLink(nestedActivity);
+							if(nestedObject==null){
+								if(nestedActivity.object.object!=null)
+									nestedObject=nestedActivity.object.object;
+								else
+									nestedObject=ctx.getObjectLinkResolver().resolve(nestedActivity.object.link);
+							}
 
 							if(r.doublyNestedActivityClass!=null && nestedObject instanceof Activity doublyNestedActivity && r.doublyNestedActivityClass.isInstance(nestedObject)){
-								ActivityPubObject doublyNestedObject;
-								if(doublyNestedActivity.object.object!=null)
-									doublyNestedObject=nestedActivity.object.object;
-								else
-									doublyNestedObject=ctx.getObjectLinkResolver().resolve(nestedActivity.object.link);
+								maybeReplaceObjectWithLink(doublyNestedActivity);
+								if(doublyNestedObject==null){
+									if(doublyNestedActivity.object.object!=null)
+										doublyNestedObject=nestedActivity.object.object;
+									else
+										doublyNestedObject=ctx.getObjectLinkResolver().resolve(nestedActivity.object.link);
+								}
 
 								if(r.objectClass.isInstance(doublyNestedObject)){
 									LOG.debug("Found match: {}", r.handler.getClass().getName());
@@ -1086,7 +1094,7 @@ public class ActivityPubRoutes{
 			}
 		}catch(UserActionNotAllowedException x){
 			if(Config.DEBUG){
-				LOG.warn("Rejected incoming {}: {}", getActivityType(activity), x.toString());
+				LOG.warn("Rejected incoming {}:", getActivityType(activity), x);
 			}
 			resp.status(403);
 			return TextProcessor.escapeHTML(x.getMessage());
@@ -1119,6 +1127,17 @@ public class ActivityPubRoutes{
 			r+="}";
 		}
 		return r;
+	}
+
+	private static void maybeReplaceObjectWithLink(Activity activity){
+		// In most cases, activities should contain a link as their `object`. In case we get an inlined object instead,
+		// replace it with its ID to make sure the object is re-fetched from its origin server.
+		if(activity.getClass().getAnnotation(AllowsInlinedObjects.class)!=null || activity.object.object==null || activity.object.object instanceof Activity || activity.object.object.activityPubID==null)
+			return;
+		if(uriHostMatches(activity.object.object.activityPubID, activity.actor.getObjectID()))
+			return;
+		activity.object=new LinkOrObject(activity.object.getObjectID());
+		LOG.debug("Replaced inlined object {} in {} activity with its ID", activity.object.link, activity.getType());
 	}
 
 	private static ActivityPubCollectionPageResponse followersOrFollowing(Request req, Response resp, boolean isFollowers, int offset, int count) throws SQLException{

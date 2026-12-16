@@ -1,5 +1,6 @@
 package smithereen.activitypub.objects;
 
+import smithereen.ApplicationContext;
 import smithereen.model.ActorStatus;
 
 public class LocalActivityPubActorStatus extends ActivityPubActorStatus{
@@ -10,7 +11,7 @@ public class LocalActivityPubActorStatus extends ActivityPubActorStatus{
 	}
 
 	@Override
-	public ActorStatus asNativeStatus(){
+	public ActorStatus asNativeStatus(ApplicationContext ctx){
 		return status;
 	}
 }

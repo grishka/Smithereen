@@ -252,6 +252,7 @@ public class User extends Actor{
 
 			if(o.has("status")){
 				status=Utils.gson.fromJson(o.get("status"), ActorStatus.class);
+				status.ownerID=getOwnerID();
 			}
 		}
 

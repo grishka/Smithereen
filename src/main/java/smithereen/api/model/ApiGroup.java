@@ -96,7 +96,7 @@ public class ApiGroup{
 		if(fields.contains(Field.SCREEN_NAME))
 			screenName=group.username;
 		if(fields.contains(Field.STATUS) && group.status!=null && !group.status.isExpired())
-			status=group.status.text();
+			status=group.status.text;
 		if(fields.contains(Field.URL))
 			url=group.url.toString();
 		if(fields.contains(Field.DESCRIPTION))

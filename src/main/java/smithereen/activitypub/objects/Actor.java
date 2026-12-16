@@ -342,7 +342,8 @@ public abstract class Actor extends ActivityPubObject{
 		if(obj.get("status") instanceof JsonObject jstatus){
 			ActivityPubObject rawStatus=ActivityPubObject.parse(jstatus, parserContext);
 			if(rawStatus instanceof ActivityPubActorStatus as){
-				status=as.asNativeStatus();
+				status=as.asNativeStatus(null);
+				status.ownerID=getOwnerID();
 			}
 		}
 
@@ -523,7 +524,7 @@ public abstract class Actor extends ActivityPubObject{
 	}
 
 	public String getStatusText(){
-		return status!=null && !status.isExpired() ? status.text() : null;
+		return status!=null && !status.isExpired() ? status.text : null;
 	}
 
 	public byte[] serializePublicKeys(){

@@ -117,7 +117,7 @@ public class PrivacyController{
 
 	public void enforceUserAccessToGroupContent(@Nullable User self, @NotNull Group group){
 		if(!canUserAccessGroupContent(self, group))
-			throw new UserActionNotAllowedException();
+			throw new UserActionNotAllowedException("err_access_content");
 	}
 
 	public void enforceUserAccessToGroupProfile(@Nullable User self, @NotNull Group group){
@@ -253,14 +253,14 @@ public class PrivacyController{
 
 	public void enforceUserPrivacy(@Nullable User self, @NotNull User owner, @NotNull UserPrivacySettingKey key){
 		if(!checkUserPrivacy(self, owner, key))
-			throw key.isForViewing() ? new UserContentUnavailableException() : new UserActionNotAllowedException();
+			throw key.isForViewing() ? new UserContentUnavailableException("err_access_user_content") : new UserActionNotAllowedException("err_access");
 	}
 
 	public void enforceUserPrivacy(@Nullable User self, @NotNull User owner, @NotNull PrivacySetting setting, boolean forViewing){
 		if(!forViewing && self!=null && isUserBlocked(self, owner))
 			throw new UserActionNotAllowedException();
 		if(!checkUserPrivacy(self, owner, setting))
-			throw forViewing ? new UserContentUnavailableException() : new UserActionNotAllowedException();
+			throw forViewing ? new UserContentUnavailableException("err_access_user_content") : new UserActionNotAllowedException("err_access");
 	}
 
 	public boolean checkUserPrivacyForRemoteServer(@Nullable String serverDomain, @NotNull User owner, @NotNull PrivacySetting setting){

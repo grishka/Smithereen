@@ -18,8 +18,8 @@ public class CreateActorStatusHandler extends ActivityTypeHandler<Actor, Create,
 			throw new BadRequestException("status.attributedTo must match actor ID");
 
 		if(actor instanceof ForeignUser user)
-			context.appContext.getUsersController().updateStatus(user, object.asNativeStatus());
+			context.appContext.getUsersController().updateStatus(user, object.asNativeStatus(context.appContext));
 		else if(actor instanceof ForeignGroup group)
-			context.appContext.getGroupsController().updateStatus(group, object.asNativeStatus());
+			context.appContext.getGroupsController().updateStatus(group, object.asNativeStatus(context.appContext));
 	}
 }

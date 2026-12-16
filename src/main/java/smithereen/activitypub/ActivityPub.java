@@ -574,7 +574,7 @@ public class ActivityPub{
 			throw new BadRequestException("Request is missing Signature header");
 		List<Map<String, String>> values=parseSignatureHeader(sigHeader);
 		if(values.isEmpty())
-			throw new BadRequestException("Signature header has invalid format");
+			throw new BadRequestException("Signature header has invalid format: \""+sigHeader+'"');
 		Map<String, String> supportedSig=null;
 		for(Map<String, String> sig:values){
 			if("rsa-sha256".equalsIgnoreCase(sig.get("algorithm")) || "hs2019".equalsIgnoreCase(sig.get("algorithm"))){

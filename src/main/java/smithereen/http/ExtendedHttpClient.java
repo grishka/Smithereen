@@ -8,6 +8,7 @@ import java.net.Authenticator;
 import java.net.CookieHandler;
 import java.net.InetAddress;
 import java.net.ProxySelector;
+import java.net.URI;
 import java.net.UnknownHostException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -28,10 +29,12 @@ public class ExtendedHttpClient extends HttpClient{
 	private final HttpClient realClient;
 	private static final Logger LOG=LoggerFactory.getLogger(ExtendedHttpClient.class);
 	private final boolean allowLocalNetworks;
+	private final Redirect redirectPolicy;
 
-	ExtendedHttpClient(HttpClient realClient, boolean allowLocalNetworks){
+	ExtendedHttpClient(HttpClient realClient, boolean allowLocalNetworks, Redirect redirectPolicy){
 		this.realClient=realClient;
 		this.allowLocalNetworks=allowLocalNetworks;
+		this.redirectPolicy=redirectPolicy;
 	}
 
 	public static ExtendedHttpClientBuilder newBuilder(){
@@ -87,32 +90,52 @@ public class ExtendedHttpClient extends HttpClient{
 	public <T> HttpResponse<T> send(HttpRequest request, HttpResponse.BodyHandler<T> responseBodyHandler) throws IOException, InterruptedException{
 		if(!allowLocalNetworks)
 			checkNotLocalIP(request);
-		return realClient.send(maybeAddUserAgent(request), responseBodyHandler);
+		request=maybeAddUserAgent(request);
+		if(redirectPolicy==Redirect.NEVER || !request.method().equals("GET")){
+			return realClient.send(request, responseBodyHandler);
+		}else{
+			HttpResponse<T> resp=null;
+			for(int i=0;i<5;i++){
+				resp=realClient.send(request, responseBodyHandler);
+				switch(resp.statusCode()){
+					case 301, 302, 303, 307, 308 -> {
+						String locationHeader=resp.headers().firstValue("location").orElse(null);
+						if(locationHeader==null){
+							LOG.trace("Not following {} redirect for {} because there's no Location header in the response", resp.statusCode(), request);
+							return resp;
+						}
+						URI nextUri=request.uri().resolve(locationHeader);
+						if(!"https".equals(nextUri.getScheme()) && !"http".equals(nextUri.getScheme())){
+							LOG.trace("Not following {} redirect {} -> {} because of invalid destination protocol", resp.statusCode(), request.uri(), nextUri);
+							return resp;
+						}
+						if(redirectPolicy!=Redirect.ALWAYS && "https".equals(request.uri().getScheme()) && "http".equals(nextUri.getScheme())){
+							LOG.trace("Not following {} redirect {} -> {} because NORMAL policy doesn't permit redirects from HTTPS to HTTP", resp.statusCode(), request.uri(), nextUri);
+							return resp;
+						}
+						HttpRequest nextReq=HttpRequest.newBuilder(request, (k, v)->true).uri(nextUri).build();
+						LOG.trace("Following {} redirect {} -> {}", resp.statusCode(), request.uri(), nextUri);
+						checkNotLocalIP(nextReq);
+						request=nextReq;
+					}
+					default -> {
+						return resp;
+					}
+				}
+			}
+			LOG.trace("Too many redirects for {}, giving up", request);
+			return resp;
+		}
 	}
 
 	@Override
 	public <T> CompletableFuture<HttpResponse<T>> sendAsync(HttpRequest request, HttpResponse.BodyHandler<T> responseBodyHandler){
-		// TODO if these methods ever get used, might be a good idea to make this check async
-		if(!allowLocalNetworks){
-			try{
-				checkNotLocalIP(request);
-			}catch(IOException x){
-				return CompletableFuture.failedFuture(x);
-			}
-		}
-		return realClient.sendAsync(maybeAddUserAgent(request), responseBodyHandler);
+		throw new UnsupportedOperationException("Async operations are not supported");
 	}
 
 	@Override
 	public <T> CompletableFuture<HttpResponse<T>> sendAsync(HttpRequest request, HttpResponse.BodyHandler<T> responseBodyHandler, HttpResponse.PushPromiseHandler<T> pushPromiseHandler){
-		if(!allowLocalNetworks){
-			try{
-				checkNotLocalIP(request);
-			}catch(IOException x){
-				return CompletableFuture.failedFuture(x);
-			}
-		}
-		return realClient.sendAsync(maybeAddUserAgent(request), responseBodyHandler, pushPromiseHandler);
+		throw new UnsupportedOperationException("Async operations are not supported");
 	}
 
 	@Override
@@ -149,7 +172,7 @@ public class ExtendedHttpClient extends HttpClient{
 		try{
 			InetAddress[] ips=InetAddress.getAllByName(req.uri().getHost());
 			for(InetAddress ip:ips){
-				if(ip.isLoopbackAddress() || ip.isSiteLocalAddress()){
+				if(ip.isLoopbackAddress() || ip.isSiteLocalAddress() || ip.isLinkLocalAddress()){
 					LOG.trace("Failing request {} because the domain {} resolves to a local IP {}", req, req.uri().getHost(), ip);
 					throw new IOException("Can't make a request to this address");
 				}
