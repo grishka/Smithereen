@@ -1094,7 +1094,7 @@ public class ActivityPubRoutes{
 			}
 		}catch(UserActionNotAllowedException x){
 			if(Config.DEBUG){
-				LOG.warn("Rejected incoming {}: {}", getActivityType(activity), x.toString());
+				LOG.warn("Rejected incoming {}:", getActivityType(activity), x);
 			}
 			resp.status(403);
 			return TextProcessor.escapeHTML(x.getMessage());
