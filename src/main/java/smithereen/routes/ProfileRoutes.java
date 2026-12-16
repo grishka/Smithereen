@@ -246,6 +246,7 @@ public class ProfileRoutes{
 					field.put("name", switch(URI.create(value).getHost()){
 						case "github.com" -> "GitHub";
 						case "gitlab.com" -> "GitLab";
+						case "codeberg.org" -> "Codeberg";
 						case null, default -> "Git";
 					});
 				}else{
@@ -258,7 +259,7 @@ public class ProfileRoutes{
 						String path=uri.getPath();
 						if(path.length()>1)
 							path=path.substring(1);
-						if(path.indexOf('/')==-1 && ("github.com".equals(uri.getHost()) || "gitlab.com".equals(uri.getHost()))){
+						if(path.indexOf('/')==-1 && ("github.com".equals(uri.getHost()) || "gitlab.com".equals(uri.getHost()) || "codeberg.org".equals(uri.getHost()))){
 							value=path;
 						}
 					}
