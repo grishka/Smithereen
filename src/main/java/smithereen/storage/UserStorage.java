@@ -716,10 +716,14 @@ public class UserStorage{
 						.where("follower_id=?", targetUserID)
 						.executeAndGetInt();
 				stmt=SQLQueryBuilder.prepareStatement(conn, "UPDATE `followings` SET `mutual`=1, added_at=CURRENT_TIMESTAMP(), hints_rank=? WHERE `follower_id`=? AND `followee_id`=?", hintsRank, targetUserID, userID);
-				if(stmt.executeUpdate()!=1){
-					conn.createStatement().execute("ROLLBACK");
-					result[0]=false;
-					return;
+				try{
+					if(stmt.executeUpdate()!=1){
+						conn.createStatement().execute("ROLLBACK");
+						result[0]=false;
+						return;
+					}
+				}finally{
+					stmt.close();
 				}
 				new SQLQueryBuilder(conn)
 						.update("users")

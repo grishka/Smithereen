@@ -255,7 +255,9 @@ public class SQLQueryBuilder{
 	public ResultSet execute() throws SQLException{
 		if(needCloseConnection)
 			throw new IllegalStateException("You need to pass an existing connection to use this");
-		return createStatementInternal(0).executeQuery();
+		PreparedStatement stmt=createStatementInternal(0);
+		stmt.closeOnCompletion();
+		return stmt.executeQuery();
 	}
 
 	public ResultSet executeUpdatable() throws SQLException{
@@ -264,7 +266,9 @@ public class SQLQueryBuilder{
 	}
 
 	public <T> Stream<T> executeAsStream(ResultSetDeserializerFunction<T> creator) throws SQLException{
-		return DatabaseUtils.resultSetToObjectStream(createStatementInternal(0).executeQuery(), creator, ()->{
+		PreparedStatement stmt=createStatementInternal(0);
+		stmt.closeOnCompletion();
+		return DatabaseUtils.resultSetToObjectStream(stmt.executeQuery(), creator, ()->{
 			if(needCloseConnection)
 				conn.close();
 		});
@@ -310,14 +314,18 @@ public class SQLQueryBuilder{
 	}
 
 	public IntStream executeAndGetIntStream() throws SQLException{
-		return DatabaseUtils.intResultSetToStream(createStatementInternal(0).executeQuery(), ()->{
+		PreparedStatement stmt=createStatementInternal(0);
+		stmt.closeOnCompletion();
+		return DatabaseUtils.intResultSetToStream(stmt.executeQuery(), ()->{
 			if(needCloseConnection)
 				conn.close();
 		});
 	}
 
 	public LongStream executeAndGetLongStream() throws SQLException{
-		return DatabaseUtils.longResultSetToStream(createStatementInternal(0).executeQuery(), ()->{
+		PreparedStatement stmt=createStatementInternal(0);
+		stmt.closeOnCompletion();
+		return DatabaseUtils.longResultSetToStream(stmt.executeQuery(), ()->{
 			if(needCloseConnection)
 				conn.close();
 		});
@@ -513,6 +521,7 @@ public class SQLQueryBuilder{
 				stmt.setObject(i, arg);
 			i++;
 		}
+		stmt.closeOnCompletion();
 		return stmt;
 	}
 

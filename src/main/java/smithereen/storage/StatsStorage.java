@@ -15,8 +15,9 @@ public class StatsStorage{
 
 	public static void incrementDaily(StatsType type, int objectID, LocalDate date) throws SQLException{
 		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
-			PreparedStatement stmt=SQLQueryBuilder.prepareStatement(conn, "INSERT INTO `stats_daily` (`day`, `type`, `object_id`, `count`) VALUES (?, ?, ?, 1) ON DUPLICATE KEY UPDATE `count`=`count`+1", date, type, objectID);
-			stmt.execute();
+			try(PreparedStatement stmt=SQLQueryBuilder.prepareStatement(conn, "INSERT INTO `stats_daily` (`day`, `type`, `object_id`, `count`) VALUES (?, ?, ?, 1) ON DUPLICATE KEY UPDATE `count`=`count`+1", date, type, objectID)){
+				stmt.execute();
+			}
 		}
 	}
 

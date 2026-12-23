@@ -243,7 +243,9 @@ public class PostStorage{
 									throw new IllegalStateException("option with id "+opt.activityPubID+" not found in existing poll");
 								opt.id=existingOpt.id;
 								if(opt.numVotes!=existingOpt.numVotes){
-									SQLQueryBuilder.prepareStatement(conn, "UPDATE poll_options SET num_votes=? WHERE id=? AND poll_id=?", opt.numVotes, opt.id, post.poll.id).execute();
+									try(PreparedStatement stmt2=SQLQueryBuilder.prepareStatement(conn, "UPDATE poll_options SET num_votes=? WHERE id=? AND poll_id=?", opt.numVotes, opt.id, post.poll.id)){
+										stmt2.execute();
+									}
 								}
 							}
 						}else{ // Match options using titles
@@ -257,7 +259,9 @@ public class PostStorage{
 									throw new IllegalStateException("option with name '"+opt.text+"' not found in existing poll");
 								opt.id=existingOpt.id;
 								if(opt.numVotes!=existingOpt.numVotes){
-									SQLQueryBuilder.prepareStatement(conn, "UPDATE poll_options SET num_votes=? WHERE id=? AND poll_id=?", opt.numVotes, opt.id, post.poll.id).execute();
+									try(PreparedStatement stmt2=SQLQueryBuilder.prepareStatement(conn, "UPDATE poll_options SET num_votes=? WHERE id=? AND poll_id=?", opt.numVotes, opt.id, post.poll.id)){
+										stmt2.execute();
+									}
 								}
 							}
 						}
@@ -568,7 +572,9 @@ public class PostStorage{
 			}
 
 			if(post.poll!=null && post.poll.ownerID==post.authorID){
-				SQLQueryBuilder.prepareStatement(conn, "DELETE FROM polls WHERE id=?", post.poll.id).execute();
+				try(PreparedStatement stmt2=SQLQueryBuilder.prepareStatement(conn, "DELETE FROM polls WHERE id=?", post.poll.id)){
+					stmt2.execute();
+				}
 			}
 
 			// Delete Mastodon-style reposts as well

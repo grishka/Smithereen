@@ -678,8 +678,9 @@ public class SessionStorage{
 				args.add(v);
 				args.add(k);
 			});
-			SQLQueryBuilder.prepareStatement(conn, "INSERT IGNORE INTO `user_agents` (`hash`, `user_agent`) VALUES "+String.join(", ", Collections.nCopies(hashedUserAgents.size(), "(?, ?)")), args.toArray())
-					.execute();
+			try(PreparedStatement stmt=SQLQueryBuilder.prepareStatement(conn, "INSERT IGNORE INTO `user_agents` (`hash`, `user_agent`) VALUES "+String.join(", ", Collections.nCopies(hashedUserAgents.size(), "(?, ?)")), args.toArray())){
+				stmt.execute();
+			}
 		}
 	}
 
