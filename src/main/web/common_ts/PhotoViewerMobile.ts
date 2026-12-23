@@ -164,8 +164,8 @@ class MobilePhotoViewer extends BaseMediaViewerLayer{
 			this.loading=false;
 			this.maybeLoadMorePhotos();
 			this.maintainIllusionOfInfiniteScroll(false);
-		}, (msg)=>{
-			new MessageBox(lang("error"), msg || lang("network_error"), lang("close")).show();
+		}, (msg, status)=>{
+			new ResponseErrorBox(status, msg).show();
 			this.loading=false;
 		}, "json");
 	}

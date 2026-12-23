@@ -39,10 +39,10 @@ cur.uploadLogo=function(){
 	var field=ge("logoUploadField");
 	var file=field.files[0];
 	field.value="";
-	ajaxUpload("/apps/uploadLogo", "file", file, null, function(errorMsg){
+	ajaxUpload("/apps/uploadLogo", "file", file, null, function(errorMsg, status){
 		ge("logoUploadText").show();
 		ge("logoLoader").hide();
-		new MessageBox(lang("error"), errorMsg || lang("network_error"), lang("close")).show();
+		new ResponseErrorBox(status, errorMsg).show();
 	});
 };
 {% endscript %}
