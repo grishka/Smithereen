@@ -137,6 +137,7 @@ public class SmithereenApplication{
 	private static HashMap<Integer, Set<HttpSession>> sessionsByAccount=new HashMap<>();
 	private static HashMap<String, String> notFoundPages=new HashMap<>();
 	private static HashMap<String, String> serverErrorPages=new HashMap<>();
+	private static final boolean debugSessionLeaks;
 
 	static{
 		Locale.setDefault(Locale.US);
@@ -157,6 +158,7 @@ public class SmithereenApplication{
 				System.setProperty(kv[0], URLDecoder.decode(kv[1], StandardCharsets.UTF_8));
 			});
 		}
+		debugSessionLeaks="1".equals(System.getProperty("smithereen.debugSessionLeaks", "0"));
 		LOG=LoggerFactory.getLogger(SmithereenApplication.class);
 
 		context=new ApplicationContext();
@@ -1131,8 +1133,11 @@ public class SmithereenApplication{
 
 			if(req.attribute("isTemplate")!=null){
 				try{
-					if(req.session().attribute("info")==null)
-						req.session().attribute("info", new SessionInfo());
+					Session session=req.session(false);
+					if(session==null)
+						return;
+					if(session.attribute("info")==null)
+						session.attribute("info", new SessionInfo());
 
 					SessionInfo info=req.session().attribute("info");
 					if(info.account!=null){
@@ -1267,6 +1272,27 @@ public class SmithereenApplication{
 					sessions.remove(se.getSession());
 					if(sessions.isEmpty())
 						sessionsByAccount.remove(accountID);
+				}
+			}
+
+			@Override
+			public void sessionCreated(HttpSessionEvent se){
+				if(!debugSessionLeaks)
+					return;
+				Throwable x=new Exception().fillInStackTrace();
+				if(Config.DEBUG){
+					LOG.info("Session created: {}", se, x);
+				}else{
+					StringWriter sw=new StringWriter();
+					x.printStackTrace(new PrintWriter(sw));
+					String routeLine="";
+					for(String line: sw.toString().split("\n")){
+						if(line.contains("smithereen.") && !line.contains("sessionCreated")){
+							routeLine=line.trim();
+							break;
+						}
+					}
+					LOG.warn("Session created: {}, {}", se, routeLine);
 				}
 			}
 		});

@@ -125,12 +125,14 @@ public class BoardRoutes{
 
 		jsLangKey(req, "delete_reply", "delete_reply_confirm");
 
-		String msg=req.session().attribute("boardTopicMessage"+topic.id);
-		if(msg!=null){
-			req.session().removeAttribute("boardTopicMessage"+topic.id);
-			Lang l=lang(req);
-			model.with("message", l.get("board_topic_"+msg+"_title"))
-					.with("messageSubtitle", l.get("board_topic_"+msg+"_subtitle"));
+		if(self!=null){
+			String msg=req.session().attribute("boardTopicMessage"+topic.id);
+			if(msg!=null){
+				req.session().removeAttribute("boardTopicMessage"+topic.id);
+				Lang l=lang(req);
+				model.with("message", l.get("board_topic_"+msg+"_title"))
+						.with("messageSubtitle", l.get("board_topic_"+msg+"_subtitle"));
+			}
 		}
 
 		return model;

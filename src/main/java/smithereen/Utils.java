@@ -27,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.SQLException;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -310,6 +311,12 @@ public class Utils{
 				return info.account.prefs.timeZone;
 			if(info.timeZone!=null)
 				return info.timeZone;
+		}
+		String tzCookie=req.cookie("tz");
+		if(StringUtils.isNotEmpty(tzCookie)){
+			try{
+				return ZoneId.of(tzCookie);
+			}catch(DateTimeException ignore){}
 		}
 		return ZoneId.systemDefault();
 	}

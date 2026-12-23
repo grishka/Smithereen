@@ -8,12 +8,12 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
-import java.time.zone.ZoneRulesException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -266,19 +266,26 @@ public class SettingsRoutes{
 
 	public static Object setTimezone(Request req, Response resp) throws SQLException{
 		String tz=req.queryParams("tz");
+		ZoneId timeZone;
+		try{
+			timeZone=ZoneId.of(tz);
+		}catch(DateTimeException x){
+			return "";
+		}
+		Session session=req.session(false);
+		if(session==null){
+			resp.cookie("tz", timeZone.getId());
+			return"";
+		}
 		SessionInfo info=req.session().attribute("info");
 		if(info==null){
 			req.session().attribute("info", info=new SessionInfo());
 		}
-		try{
-			if(info.account!=null){
-				info.account.prefs.timeZone=ZoneId.of(tz);
-				SessionStorage.updatePreferences(info.account.id, info.account.prefs);
-			}else{
-				info.timeZone=ZoneId.of(tz);
-			}
-		}catch(ZoneRulesException x){
-			// ¯\_(ツ)_/¯
+		if(info.account!=null){
+			info.account.prefs.timeZone=timeZone;
+			SessionStorage.updatePreferences(info.account.id, info.account.prefs);
+		}else{
+			info.timeZone=timeZone;
 		}
 		if(req.queryParams("_ajax")!=null)
 			return "";
