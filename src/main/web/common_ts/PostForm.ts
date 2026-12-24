@@ -318,7 +318,7 @@ class PostForm{
 		xhr.open("POST", url);
 		xhr.onload=()=>{
 			if(Math.floor(xhr.status/100)!=2){
-				new MessageBox(lang("error"), xhr.response || lang("network_error"), lang("ok")).show();
+				new ResponseErrorBox(xhr.status, xhr.response, lang("ok")).show();
 				f.el.parentNode.removeChild(f.el);
 				this.maybeUploadNextAttachment();
 				return;
@@ -348,7 +348,7 @@ class PostForm{
 		};
 		xhr.onerror=(ev:ProgressEvent)=>{
 			console.log(ev);
-			new MessageBox(lang("error"), lang("network_error"), lang("ok")).show();
+			new ResponseErrorBox(xhr.status, undefined, lang("ok")).show();
 			this.maybeUploadNextAttachment();
 			if(f.onError)
 				f.onError();

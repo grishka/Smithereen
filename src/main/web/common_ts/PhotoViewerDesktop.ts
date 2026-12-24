@@ -391,8 +391,8 @@ class DesktopPhotoViewer extends BaseMediaViewerLayer{
 						this.currentURLs=urls;
 						this.updateSize();
 						this.updateImageURLs(this.currentURLs, this.imgEl, this.sourceWebp, this.sourceJpeg);
-					}, (err)=>{
-						new MessageBox(lang("error"), err || lang("network_error"), lang("close")).show();
+					}, (err, status)=>{
+						new ResponseErrorBox(status, err).show();
 						buttons.show();
 						loader.hide();
 					}, "json");
@@ -496,8 +496,8 @@ class DesktopPhotoViewer extends BaseMediaViewerLayer{
 			if(this.failed){
 				this.handleFailedLoad();
 			}
-		}, (msg)=>{
-			new MessageBox(lang("error"), msg || lang("network_error"), lang("close")).show();
+		}, (msg, status)=>{
+			new ResponseErrorBox(status, msg).show();
 			this.loading=false;
 		}, "json");
 	}

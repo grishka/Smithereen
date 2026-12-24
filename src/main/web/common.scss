@@ -1023,3 +1023,9 @@ blockquote:last-child{
 blockquote:first-child{
 	margin-top: 0;
 }
+
+.boxContent {
+	pre {
+		overflow-x: auto;
+	}
+}

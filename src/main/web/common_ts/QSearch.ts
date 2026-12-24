@@ -136,16 +136,12 @@ function loadRemoteObject(url:string, opts:any={}):void{
 		}else if(resp.error){
 			var content=resp.error as string;
 			if(resp.details){
-				content+=`<input type="checkbox" class="toggler" id="errorDetailsExpander"/>
-					<div class="marginBefore toggled">
-						<label for="errorDetailsExpander" class="link hideWhenOn">${lang("show_technical_details")} &raquo;</label>
-						<div class="showWhenOn">${(resp.details as string).escapeHTML()}</div>
-					</div>`;
+				content+=errorTechnicalDetailsExpander((resp.details as string).escapeHTML());
 			}
 			new MessageBox(lang("error"), content, lang("close")).show();
 		}
-	}, ()=>{
-		new MessageBox(lang("error"), lang("network_error"), lang("close")).show();
+	}, (msg, status)=>{
+		new ResponseErrorBox(status, msg).show();
 	});
 }
 

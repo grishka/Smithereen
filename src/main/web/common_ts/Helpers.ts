@@ -255,7 +255,7 @@ HTMLElement.prototype.anim=function(keyframes, options, onFinish):Partial<Animat
 	return null;
 };
 
-function ajaxPost(uri:string, params:any, onDone:Function, onError:Function, responseType:XMLHttpRequestResponseType="json"):XMLHttpRequest{
+function ajaxPost(uri:string, params:any, onDone:Function, onError:(msg:string, status:number)=>void, responseType:XMLHttpRequestResponseType="json"):XMLHttpRequest{
 	var xhr:XMLHttpRequest=new XMLHttpRequest();
 	xhr.open("POST", uri);
 	xhr.onload=function(){
@@ -265,15 +265,15 @@ function ajaxPost(uri:string, params:any, onDone:Function, onError:Function, res
 				onDone(parsedResponse);
 			}catch(e){
 				console.error(e);
-				onError(null);
+				onError(null, xhr.status);
 			}
 		}else{
-			onError(xhr.response || xhr.statusText);
+			onError(xhr.response || xhr.statusText, xhr.status);
 		}
 	};
 	xhr.onerror=function(ev:Event){
 		console.log(ev);
-		onError();
+		onError(undefined, xhr.status);
 	};
 	xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
 	var formData:string[]=[];
@@ -303,18 +303,18 @@ function ajaxPostAndApplyActions(uri:string, params:any, onDone:{():void}=null, 
 		}
 		if(onDone)
 			onDone();
-	}, ()=>{
+	}, (msg, status)=>{
 		if(onError)
 			onError();
 		if(!onError || showDefaultErrorBox)
-			new MessageBox(lang("error"), lang("network_error"), lang("close")).show();
+			new ResponseErrorBox(status, msg).show();
 	});
 }
 
-function ajaxGet(uri:string, onDone:{(r:any):void}, onError:{(msg:string):void}, responseType:XMLHttpRequestResponseType="json"):XMLHttpRequest{
+function ajaxGet(uri:string, onDone:{(r:any):void}, onError:{(msg:string|undefined, status:number):void}, responseType:XMLHttpRequestResponseType="json"):XMLHttpRequest{
 	if(!onError){
-		onError=(msg)=>{
-			new MessageBox(lang("error"), msg || lang("network_error"), lang("close")).show();
+		onError=(msg, status)=>{
+			new ResponseErrorBox(status, msg).show();
 		};
 	}
 	var xhr:XMLHttpRequest=new XMLHttpRequest();
@@ -326,7 +326,7 @@ function ajaxGet(uri:string, onDone:{(r:any):void}, onError:{(msg:string):void},
 				onDone(parsedResponse);
 			}catch(e){
 				console.error(e);
-				onError(null);
+				onError(null, xhr.status);
 			}
 		}else{
 			if(xhr.response && responseType=="json" && xhr.getResponseHeader("content-type")=="application/json"){
@@ -334,22 +334,22 @@ function ajaxGet(uri:string, onDone:{(r:any):void}, onError:{(msg:string):void},
 					onDone(JSON.parse(xhr.response));
 				}catch(e){
 					console.error(e);
-					onError(null);
+					onError(null, xhr.status);
 				}
 			}else{
-				onError(xhr.response || xhr.statusText);
+				onError(xhr.response || xhr.statusText, xhr.status);
 			}
 		}
 	};
 	xhr.onerror=function(ev:Event){
 		console.log(ev);
-		onError(xhr.statusText);
+		onError(xhr.statusText, xhr.status);
 	};
 	xhr.send();
 	return xhr;
 }
 
-function ajaxUpload(uri:string, fieldName:string, file:File, onDone:{(resp:any):boolean}=null, onError:Function=null, onProgress:{(progress:number):void}=null):void{
+function ajaxUpload(uri:string, fieldName:string, file:File, onDone:{(resp:any):boolean}=null, onError:(msg:string|undefined, status:number)=>void=null, onProgress:{(progress:number):void}=null):void{
 	var formData=new FormData();
 	formData.append(fieldName, file);
 	var xhr=new XMLHttpRequest();
@@ -358,7 +358,7 @@ function ajaxUpload(uri:string, fieldName:string, file:File, onDone:{(resp:any):
 		var resp=xhr.response;
 		if(Math.floor(xhr.status/100)!=2){
 			if(onError)
-				onError(xhr.response || xhr.statusText);
+				onError(xhr.response || xhr.statusText, xhr.status);
 			return;
 		}
 		if(onDone){
@@ -375,7 +375,7 @@ function ajaxUpload(uri:string, fieldName:string, file:File, onDone:{(resp:any):
 	}.bind(this);
 	xhr.onerror=function(ev:ProgressEvent){
 		console.log(ev);
-		if(onError) onError();
+		if(onError) onError(undefined, xhr.status);
 	};
 	xhr.upload.onprogress=function(ev:ProgressEvent){
 		// pbarInner.style.transform="scaleX("+(ev.loaded/ev.total)+")";
@@ -501,10 +501,10 @@ function ajaxConfirm(titleKey:string, msgKey:string, url:string, params:any={}, 
 					applyServerCommand(resp[i]);
 				}
 			}
-		}, function(msg:string){
+		}, function(msg:string, status:number){
 			setGlobalLoading(false);
 			box.dismiss();
-			new MessageBox(lang("error"), msg || lang("network_error"), lang("close")).show();
+			new ResponseErrorBox(status, msg).show();
 		});
 	}, confirmButtonTitle ? [useLang ? lang(confirmButtonTitle) : confirmButtonTitle, lang("cancel")] : null);
 	box.show();
@@ -595,7 +595,7 @@ function ajaxSubmitForm(form:HTMLFormElement, onDone:{(resp?:any):void}=null, su
 			}
 		}
 		if(onDone) onDone(dismiss);
-	}, function(msg:string){
+	}, function(msg:string, status:number){
 		submittingForm=null;
 		if(submitter)
 			submitter.classList.remove("loading");
@@ -606,7 +606,7 @@ function ajaxSubmitForm(form:HTMLFormElement, onDone:{(resp?:any):void}=null, su
 				applyServerCommand(resp[i]);
 			}
 		}else{
-			new MessageBox(lang("error"), msg || lang("network_error"), lang("close")).show();
+			new ResponseErrorBox(status, msg).show();
 		}
 		if(onDone) onDone(false);
 	});
@@ -665,6 +665,14 @@ function ajaxFollowLink(link:HTMLAnchorElement):boolean{
 	return false;
 }
 
+function errorTechnicalDetailsExpander(details:string):string{
+	return `<input type="checkbox" class="toggler" id="errorDetailsExpander"/>
+					<div class="marginBefore toggled">
+						<label for="errorDetailsExpander" class="link hideWhenOn">${lang("show_technical_details")} &raquo;</label>
+						<div class="showWhenOn">${details}</div>
+					</div>`;
+}
+
 function ajaxGetAndApplyActions(url:string, onDone:{():void}=null, onError:{():void}=null, onBeforeDone:{():void}=null):XMLHttpRequest{
 	setGlobalLoading(true);
 	if(location.search){
@@ -682,9 +690,9 @@ function ajaxGetAndApplyActions(url:string, onDone:{():void}=null, onError:{():v
 			}
 		}
 		if(onDone) onDone();
-	}, function(msg:string){
+	}, function(msg:string, status:number){
 		setGlobalLoading(false);
-		new MessageBox(lang("error"), msg || lang("network_error"), lang("close")).show();
+		new ResponseErrorBox(status, msg).show();
 		if(onError) onError();
 	});
 }
@@ -949,9 +957,9 @@ function likeOnClick(btn:HTMLAnchorElement):boolean{
 					applyServerCommand(resp[i]);
 				}
 			}
-		}, function(){
+	}, function(msg, status){
 			btn.removeAttribute("in_progress");
-			new MessageBox(lang("error"), lang("network_error"), lang("close")).show();
+		new ResponseErrorBox(status, msg).show();
 			if(liked){
 				counter.dataset.count=(count+1).toString();
 				animateCounter(counter, (count+1).toString());

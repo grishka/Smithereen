@@ -1120,7 +1120,7 @@ public class SmithereenApplication{
 			res.status(500);
 			StringWriter sw=new StringWriter();
 			exception.printStackTrace(new PrintWriter(sw));
-			res.body("<h1 style='color: red;'>Unhandled exception</h1><pre>"+sw.toString().replace("<", "&lt;")+"</pre>");
+			res.body("<h1 style='color: red;'>Unhandled exception</h1><pre><code>"+sw.toString().replace("<", "&lt;")+"</code></pre>");
 		});
 
 		after((req, resp)->{

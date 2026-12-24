@@ -100,6 +100,6 @@ function openPostLayer(id:string, commentID:string=null, fromPopState:boolean=fa
 			ge("boxLoader").hide();
 			new PostLayer(r, id, commentID, fromPopState).show();
 		}
-	}, (err)=>new MessageBox(lang("error"), err || lang("network_error"), lang("close")).show(), "text");
+	}, (err, status)=>new ResponseErrorBox(status, err).show(), "text");
 	return false;
 }

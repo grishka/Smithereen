@@ -206,6 +206,8 @@
   "save_and_continue": "Save and continue",
   "page_not_found": "Page not found",
   "server_error": "Internal server error",
+  "server_error_suggestion": "An internal server error has occurred. Please report this error to the Smithereen developer.",
+  "report_error": "Report",
   "commenting_restricted": "Author has restricted who can comment on this",
   "privacy_policy": "Privacy policy",
   "footer_privacy_policy": "Privacy",

@@ -694,6 +694,36 @@ class MessageBox extends Box{
 	}
 }
 
+class ResponseErrorBox extends Box{
+	public constructor(status:number, msg?:string, closeButtonTitle?:string){
+		closeButtonTitle=closeButtonTitle || lang("close");
+		const isServerError=Math.floor(status/100)==5;
+		const buttons:string[]=[];
+		if(isServerError) buttons.push(lang("report_error"));
+		buttons.push(closeButtonTitle);
+		super(lang(isServerError ? "server_error" : "error"), buttons, (idx)=>{
+			if(isServerError && idx==0){
+				var url="https://github.com/grishka/Smithereen/issues/new?";
+				url+="title=";
+				url+=encodeURI("Internal server error");
+				url+="&body=";
+				url+=encodeURI(msg || "Describe what happened");
+				window.open(url, "_blank");
+			}
+			this.dismiss();
+		});
+		if(isServerError){
+			this.setContent(ce("div", {}, [
+				ce("p", {innerHTML: lang("server_error_suggestion")}),
+				ce("div", {innerHTML: errorTechnicalDetailsExpander(msg)}),
+			]));
+		}else{
+			this.setContent(ce("div", {innerHTML: msg || lang("network_error")}));
+		}
+		this.noPrimaryButton=true;
+	}
+}
+
 class FormBox extends Box{
 	private form:HTMLFormElement;
 
