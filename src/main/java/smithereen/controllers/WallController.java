@@ -605,9 +605,7 @@ public class WallController{
 		try{
 			context.getPrivacyController().enforceUserPrivacy(self, user, UserPrivacySettingKey.WALL_OTHERS_POSTS);
 			context.getPrivacyController().enforceUserPrivacy(self, otherUser, UserPrivacySettingKey.WALL_OTHERS_POSTS);
-			int[] postCount={0};
-			List<Post> wall=PostStorage.getWallToWall(user.id, otherUser.id, offset, count, postCount);
-			return new PaginatedList<>(wall, postCount[0], offset, count);
+			return PostStorage.getWallToWall(user.id, otherUser.id, offset, count);
 		}catch(SQLException x){
 			throw new InternalServerErrorException(x);
 		}

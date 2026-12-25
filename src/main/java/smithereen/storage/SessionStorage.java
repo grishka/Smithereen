@@ -135,14 +135,14 @@ public class SessionStorage{
 
 	public static Account getAccountForUsernameAndPassword(@NotNull String usernameOrEmail, @NotNull String password) throws SQLException{
 		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
-			PreparedStatement stmt;
+			SQLQueryBuilder bldr=new SQLQueryBuilder(conn)
+					.selectFrom("accounts");
 			if(usernameOrEmail.contains("@")){
-				stmt=conn.prepareStatement("SELECT * FROM `accounts` WHERE `email`=?");
+				bldr.where("email=?", usernameOrEmail);
 			}else{
-				stmt=conn.prepareStatement("SELECT * FROM `accounts` WHERE `user_id` IN (SELECT `id` FROM `users` WHERE `username`=?)");
+				bldr.where("`user_id` IN (SELECT `id` FROM `users` WHERE `username`=? AND `domain` IS NULL)", usernameOrEmail);
 			}
-			stmt.setString(1, usernameOrEmail);
-			try(ResultSet res=stmt.executeQuery()){
+			try(ResultSet res=bldr.execute()){
 				if(!res.next()){
 					return null;
 				}
@@ -168,7 +168,7 @@ public class SessionStorage{
 				.executeNoResult();
 	}
 
-	public static void deleteSession(int accountID, @NotNull byte[] sid) throws SQLException{
+	public static void deleteSession(int accountID, byte @NotNull [] sid) throws SQLException{
 		if(sid.length!=64)
 			return;
 
@@ -194,19 +194,16 @@ public class SessionStorage{
 		}
 		kpg.initialize(2048);
 		KeyPair pair=kpg.generateKeyPair();
-		PreparedStatement stmt=conn.prepareStatement("INSERT INTO `users` (`fname`, `lname`, `username`, `public_key`, `private_key`, gender) VALUES (?, ?, ?, ?, ?, ?)", Statement.RETURN_GENERATED_KEYS);
-		stmt.setString(1, firstName);
-		stmt.setString(2, lastName);
-		stmt.setString(3, username==null ? Utils.randomAlphanumericString(50) : username);
-		stmt.setBytes(4, Actor.serializeLocalActorRsaKey(pair.getPublic()));
-		stmt.setBytes(5, pair.getPrivate().getEncoded());
-		stmt.setInt(6, gender.ordinal());
-		stmt.execute();
-		int userID;
-		try(ResultSet res=stmt.getGeneratedKeys()){
-			res.next();
-			userID=res.getInt(1);
-		}
+		int userID=new SQLQueryBuilder(conn)
+				.insertInto("users")
+				.value("fname", firstName)
+				.value("lname", lastName)
+				.value("username", username==null ? Utils.randomAlphanumericString(50) : username)
+				.value("public_key", Actor.serializeLocalActorRsaKey(pair.getPublic()))
+				.value("private_key", pair.getPrivate().getEncoded())
+				.value("gender", gender)
+				.executeAndGetID();
+
 		if(username==null){
 			new SQLQueryBuilder(conn)
 					.update("users")
@@ -217,25 +214,22 @@ public class SessionStorage{
 
 		byte[] salt=Passwords.randomSalt();
 		byte[] hashedPassword=Passwords.hashPasswordWithSalt(password, salt);
-		stmt=conn.prepareStatement("INSERT INTO `accounts` (`user_id`, `email`, `password`, `salt`, `invited_by`) VALUES (?, ?, ?, ?, ?)");
-		stmt.setInt(1, userID);
-		stmt.setString(2, email);
-		stmt.setBytes(3, hashedPassword);
-		stmt.setBytes(4, salt);
-		if(inviterAccountID!=0)
-			stmt.setInt(5, inviterAccountID);
-		else
-			stmt.setNull(5, Types.INTEGER);
-		stmt.execute();
+		new SQLQueryBuilder(conn)
+				.insertInto("accounts")
+				.value("user_id", userID)
+				.value("email", email)
+				.value("password", hashedPassword)
+				.value("salt", salt)
+				.value("invited_by", inviterAccountID==0 ? null : inviterAccountID)
+				.executeNoResult();
 
 		int inviterUserID=0;
 		if(inviterAccountID!=0){
-			stmt=conn.prepareStatement("SELECT `user_id` FROM `accounts` WHERE `id`=?");
-			stmt.setInt(1, inviterAccountID);
-			try(ResultSet res=stmt.executeQuery()){
-				res.next();
-				inviterUserID=res.getInt(1);
-			}
+			inviterUserID=new SQLQueryBuilder(conn)
+					.selectFrom("accounts")
+					.columns("user_id")
+					.where("id=?", inviterAccountID)
+					.executeAndGetInt();
 
 			if(!inv.noAddFriend){
 				UserStorage.followUser(inviterUserID, userID, true, false, true);
@@ -263,9 +257,12 @@ public class SessionStorage{
 		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
 			DatabaseUtils.doWithTransaction(conn, ()->{
 				SignupInvitation inv=getInvitationByCode(Utils.hexStringToByteArray(invite));
-				PreparedStatement stmt=conn.prepareStatement("UPDATE `signup_invitations` SET `signups_remaining`=`signups_remaining`-1 WHERE `signups_remaining`>0 AND `code`=?");
-				stmt.setBytes(1, Utils.hexStringToByteArray(invite));
-				if(stmt.executeUpdate()!=1){
+				int affectedRows=new SQLQueryBuilder(conn)
+						.update("signup_invitations")
+						.valueExpr("signups_remaining", "signups_remaining-1")
+						.where("`signups_remaining`>0 AND `code`=?", (Object) Utils.hexStringToByteArray(invite))
+						.executeUpdate();
+				if(affectedRows!=1){
 					result[0]=SignupResult.INVITE_INVALID;
 					return;
 				}

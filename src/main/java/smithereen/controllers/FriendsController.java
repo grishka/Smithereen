@@ -124,6 +124,8 @@ public class FriendsController{
 		try{
 			if(user.id==otherUser.id)
 				throw new IllegalArgumentException("must be different users");
+			if(order==SortOrder.RANDOM)
+				return UserStorage.getRandomMutualFriendsForProfile(user.id, otherUser.id, count);
 			return UserStorage.getMutualFriendListForUser(user.id, otherUser.id, offset, count, order==SortOrder.HINTS);
 		}catch(SQLException x){
 			throw new InternalServerErrorException(x);

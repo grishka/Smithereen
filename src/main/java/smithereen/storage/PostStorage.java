@@ -50,6 +50,7 @@ import smithereen.model.media.MediaFileRecord;
 import smithereen.storage.sql.DatabaseConnection;
 import smithereen.storage.sql.DatabaseConnectionManager;
 import smithereen.storage.sql.SQLQueryBuilder;
+import smithereen.storage.utils.IntPair;
 import smithereen.storage.utils.Pair;
 import smithereen.text.FormattedTextFormat;
 import smithereen.util.BackgroundTaskRunner;
@@ -319,7 +320,6 @@ public class PostStorage{
 
 	public static List<Post> getWallPosts(int ownerID, boolean isGroup, int minID, int maxID, int offset, int count, int[] total, WallController.WallMode mode, Set<Post.Privacy> allowedPrivacy) throws SQLException{
 		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
-			PreparedStatement stmt;
 			String condition=switch(mode){
 				case OWNER -> " AND owner_user_id=author_id";
 				case ALL -> "";
@@ -330,29 +330,23 @@ public class PostStorage{
 				condition+=" AND privacy IN ("+allowedPrivacy.stream().map(p->String.valueOf(p.ordinal())).collect(Collectors.joining(", "))+")";
 			}
 			if(total!=null){
-				stmt=conn.prepareStatement("SELECT COUNT(*) FROM `wall_posts` WHERE `"+ownerField+"`=? AND `reply_key` IS NULL"+condition);
-				stmt.setInt(1, ownerID);
-				try(ResultSet res=stmt.executeQuery()){
-					res.next();
-					total[0]=res.getInt(1);
-				}
+				total[0]=new SQLQueryBuilder(conn)
+						.selectFrom("wall_posts")
+						.count()
+						.where("`"+ownerField+"`=? AND `reply_key` IS NULL"+condition, ownerID)
+						.executeAndGetInt();
 			}
+			SQLQueryBuilder bldr=new SQLQueryBuilder(conn)
+					.selectFrom("wall_posts")
+					.where(ownerField+"=? AND reply_key IS NULL"+condition, ownerID)
+					.orderBy("created_at DESC")
+					.limit(count, offset);
 			if(minID>0){
-				stmt=conn.prepareStatement("SELECT * FROM `wall_posts` WHERE `"+ownerField+"`=? AND `id`>? AND `reply_key` IS NULL"+condition+" ORDER BY created_at DESC LIMIT "+count);
-				stmt.setInt(2, minID);
+				bldr.andWhere("id>?", minID);
 			}else if(maxID>0){
-				stmt=conn.prepareStatement("SELECT * FROM `wall_posts` WHERE `"+ownerField+"`=? AND `id`<=? AND `reply_key` IS NULL"+condition+" ORDER BY created_at DESC LIMIT "+offset+","+count);
-				stmt.setInt(2, maxID);
-			}else{
-				stmt=conn.prepareStatement("SELECT * FROM `wall_posts` WHERE `"+ownerField+"`=? AND `reply_key` IS NULL"+condition+" ORDER BY created_at DESC LIMIT "+offset+","+count);
+				bldr.andWhere("id<=?", maxID);
 			}
-			stmt.setInt(1, ownerID);
-			ArrayList<Post> posts=new ArrayList<>();
-			try(ResultSet res=stmt.executeQuery()){
-				while(res.next()){
-					posts.add(Post.fromResultSet(res));
-				}
-			}
+			List<Post> posts=bldr.executeAsStream(Post::fromResultSet).toList();
 			postprocessPosts(posts);
 			return posts;
 		}
@@ -448,33 +442,25 @@ public class PostStorage{
 		}
 	}
 
-	public static List<Post> getWallToWall(int userID, int otherUserID, int offset, int count, int[] total) throws SQLException{
+	public static PaginatedList<Post> getWallToWall(int userID, int otherUserID, int offset, int count) throws SQLException{
 		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
-			PreparedStatement stmt;
-			if(total!=null){
-				stmt=conn.prepareStatement("SELECT COUNT(*) FROM wall_posts WHERE ((owner_user_id=? AND author_id=?) OR (owner_user_id=? AND author_id=?)) AND `reply_key` IS NULL");
-				stmt.setInt(1, userID);
-				stmt.setInt(2, otherUserID);
-				stmt.setInt(3, otherUserID);
-				stmt.setInt(4, userID);
-				try(ResultSet res=stmt.executeQuery()){
-					res.next();
-					total[0]=res.getInt(1);
-				}
-			}
-			stmt=conn.prepareStatement("SELECT * FROM wall_posts WHERE ((owner_user_id=? AND author_id=?) OR (owner_user_id=? AND author_id=?)) AND `reply_key` IS NULL ORDER BY created_at DESC LIMIT "+offset+","+count);
-			stmt.setInt(1, userID);
-			stmt.setInt(2, otherUserID);
-			stmt.setInt(3, otherUserID);
-			stmt.setInt(4, userID);
-			ArrayList<Post> posts=new ArrayList<>();
-			try(ResultSet res=stmt.executeQuery()){
-				while(res.next()){
-					posts.add(Post.fromResultSet(res));
-				}
-			}
+			int total=new SQLQueryBuilder(conn)
+					.selectFrom("wall_posts")
+					.count()
+					.where("((owner_user_id=? AND author_id=?) OR (owner_user_id=? AND author_id=?)) AND `reply_key` IS NULL", userID, otherUserID, otherUserID, userID)
+					.executeAndGetInt();
+
+			if(total==0)
+				return PaginatedList.emptyList(count);
+
+			List<Post> posts=new SQLQueryBuilder(conn)
+					.selectFrom("wall_posts")
+					.where("((owner_user_id=? AND author_id=?) OR (owner_user_id=? AND author_id=?)) AND `reply_key` IS NULL", userID, otherUserID, otherUserID, userID)
+					.limit(count, offset)
+					.executeAsStream(Post::fromResultSet)
+					.toList();
 			postprocessPosts(posts);
-			return posts;
+			return new PaginatedList<>(posts, total, offset, count);
 		}
 	}
 
@@ -558,17 +544,13 @@ public class PostStorage{
 			Post post=getPostByID(id, false);
 			if(post==null)
 				return;
-			PreparedStatement stmt;
 			boolean needFullyDelete=true;
 			if(post.getReplyLevel()>0){
-				stmt=conn.prepareStatement("SELECT COUNT(*) FROM wall_posts WHERE reply_key LIKE BINARY bin_prefix(?)");
-				ArrayList<Integer> rk=new ArrayList<>(post.replyKey);
-				rk.add(post.id);
-				stmt.setBytes(1, Utils.serializeIntList(rk));
-				try(ResultSet res=stmt.executeQuery()){
-					res.next();
-					needFullyDelete=res.getInt(1)==0;
-				}
+				needFullyDelete=new SQLQueryBuilder(conn)
+						.selectFrom("wall_posts")
+						.count()
+						.where("reply_key LIKE BINARY bin_prefix(?)", (Object) Utils.serializeIntList(post.getReplyKeyForReplies()))
+						.executeAndGetInt()==0;
 			}
 
 			if(post.poll!=null && post.poll.ownerID==post.authorID){
@@ -598,18 +580,30 @@ public class PostStorage{
 			}
 
 			if(needFullyDelete){
-				stmt=conn.prepareStatement("DELETE FROM `wall_posts` WHERE `id`=?");
-				stmt.setInt(1, id);
-				stmt.execute();
+				new SQLQueryBuilder(conn)
+						.deleteFrom("wall_posts")
+						.where("id=?", id)
+						.executeNoResult();
 			}else{
 				// (comments don't exist in the feed anyway)
-				stmt=conn.prepareStatement("UPDATE wall_posts SET author_id=NULL, owner_user_id=NULL, owner_group_id=NULL, text=NULL, attachments=NULL, content_warning=NULL, updated_at=NULL, mentions=NULL, source=NULL WHERE id=?");
-				stmt.setInt(1, id);
-				stmt.execute();
+				new SQLQueryBuilder(conn)
+						.update("wall_posts")
+						.value("author_id", null)
+						.value("owner_user_id", null)
+						.value("owner_group_id", null)
+						.value("text", null)
+						.value("attachments", null)
+						.value("content_warning", null)
+						.value("updated_at", null)
+						.value("mentions", null)
+						.value("source", null)
+						.where("id=?", id)
+						.executeNoResult();
 			}
-			stmt=conn.prepareStatement("DELETE FROM `newsfeed` WHERE (`type`=0 OR `type`=1) AND `object_id`=?");
-			stmt.setInt(1, id);
-			stmt.execute();
+			new SQLQueryBuilder(conn)
+					.deleteFrom("newsfeed")
+					.where("(`type`=0 OR `type`=1) AND `object_id`=?", id)
+					.executeNoResult();
 			new SQLQueryBuilder(conn)
 					.deleteFrom("newsfeed_groups")
 					.where("type=? AND object_id=?", NewsfeedEntry.Type.POST, id)
@@ -633,31 +627,32 @@ public class PostStorage{
 		if(postReplyKeys.isEmpty())
 			return Collections.emptyMap();
 		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
-			PreparedStatement stmt=conn.prepareStatement(String.join(" UNION ALL ", Collections.nCopies(postReplyKeys.size(), "(SELECT *, ? AS `parent_id` FROM wall_posts WHERE reply_key"+(flat ? " LIKE BINARY bin_prefix(?)" : "=?")+" ORDER BY created_at DESC LIMIT "+count+")")));
-			int i=0;
-			for(List<Integer> id:postReplyKeys){
-				stmt.setInt(i+1, id.getLast());
-				stmt.setBytes(i+2, Utils.serializeIntList(id));
-				i+=2;
-			}
-			LOG.debug("{}", stmt);
-			HashMap<Integer, PaginatedList<Post>> map=new HashMap<>();
-			try(ResultSet res=stmt.executeQuery()){
-				while(res.next()){
-					Post post=Post.fromResultSet(res);
-					int parentID=res.getInt("parent_id");
-					List<Post> posts=map.computeIfAbsent(parentID, (k)->new PaginatedList<>(new ArrayList<>(), 0)).list;
-					posts.addFirst(post);
+			HashMap<Integer, PaginatedList<Post>> map;
+			try(PreparedStatement stmt=conn.prepareStatement(String.join(" UNION ALL ", Collections.nCopies(postReplyKeys.size(), "(SELECT *, ? AS `parent_id` FROM wall_posts WHERE reply_key"+(flat ? " LIKE BINARY bin_prefix(?)" : "=?")+" ORDER BY created_at DESC LIMIT "+count+")")))){
+				int i=0;
+				for(List<Integer> id: postReplyKeys){
+					stmt.setInt(i+1, id.getLast());
+					stmt.setBytes(i+2, Utils.serializeIntList(id));
+					i+=2;
+				}
+				LOG.debug("{}", stmt);
+				map=new HashMap<>();
+				try(ResultSet res=stmt.executeQuery()){
+					while(res.next()){
+						Post post=Post.fromResultSet(res);
+						int parentID=res.getInt("parent_id");
+						List<Post> posts=map.computeIfAbsent(parentID, (k)->new PaginatedList<>(new ArrayList<>(), 0)).list;
+						posts.addFirst(post);
+					}
 				}
 			}
 			postprocessPosts(map.values().stream().flatMap(l->l.list.stream()).toList());
-			stmt=new SQLQueryBuilder(conn)
+			try(ResultSet res=new SQLQueryBuilder(conn)
 					.selectFrom("wall_posts")
 					.selectExpr("count(*), reply_key")
 					.groupBy("reply_key")
 					.whereIn("reply_key", postReplyKeys.stream().map(Utils::serializeIntList).collect(Collectors.toList()))
-					.createStatement();
-			try(ResultSet res=stmt.executeQuery()){
+					.execute()){
 				while(res.next()){
 					int id=Utils.deserializeIntList(res.getBytes(2)).getLast();
 					map.get(id).total=res.getInt(1);
@@ -812,41 +807,42 @@ public class PostStorage{
 			return result;
 		for(int id:postIDs)
 			result.put(id, new UserInteractions());
-		String idsStr=postIDs.stream().map(Object::toString).collect(Collectors.joining(","));
 
 		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
-			try(ResultSet res=conn.createStatement().executeQuery("SELECT object_id, COUNT(*) FROM likes WHERE object_type=0 AND object_id IN ("+idsStr+") GROUP BY object_id")){
-				if(res.next()){
-					do{
-						result.get(res.getInt(1)).likeCount=res.getInt(2);
-					}while(res.next());
-				}
-			}
+			new SQLQueryBuilder(conn)
+					.selectFrom("likes")
+					.selectExpr("object_id, COUNT(*)")
+					.whereIn("object_id", postIDs)
+					.andWhere("object_type=0")
+					.groupBy("object_id")
+					.executeAsStream(res->new IntPair(res.getInt(1), res.getInt(2)))
+					.forEach(ids->result.get(ids.first()).likeCount=ids.second());
 			if(userID!=0){
-				PreparedStatement stmt=conn.prepareStatement("SELECT object_id FROM likes WHERE object_type=0 AND object_id IN ("+idsStr+") AND user_id=?");
-				stmt.setInt(1, userID);
-				try(ResultSet res=stmt.executeQuery()){
-					while(res.next()){
-						result.get(res.getInt(1)).isLiked=true;
-					}
-				}
+				new SQLQueryBuilder(conn)
+						.selectFrom("likes")
+						.columns("object_id")
+						.whereIn("object_id", postIDs)
+						.andWhere("object_type=0 AND user_id=?", userID)
+						.executeAndGetIntStream()
+						.forEach(id->result.get(id).isLiked=true);
 			}
 
-			PreparedStatement stmt=SQLQueryBuilder.prepareStatement(conn, "SELECT option_id FROM poll_votes WHERE user_id=? AND poll_id=?", userID);
-			try(ResultSet res=conn.createStatement().executeQuery("SELECT id, reply_count, poll_id FROM wall_posts WHERE id IN ("+idsStr+")")){
+			try(ResultSet res=new SQLQueryBuilder(conn)
+					.selectFrom("wall_posts")
+					.columns("id", "reply_count", "poll_id")
+					.whereIn("id", postIDs)
+					.execute()){
 				while(res.next()){
 					UserInteractions interactions=result.get(res.getInt(1));
 					interactions.commentCount=res.getInt(2);
 					if(userID!=0){
 						int pollID=res.getInt(3);
 						if(!res.wasNull()){
-							stmt.setInt(2, pollID);
-							try(ResultSet res2=stmt.executeQuery()){
-								interactions.pollChoices=new ArrayList<>();
-								while(res2.next()){
-									interactions.pollChoices.add(res2.getInt(1));
-								}
-							}
+							interactions.pollChoices=new SQLQueryBuilder(conn)
+									.selectFrom("poll_votes")
+									.columns("option_id")
+									.where("user_id=? AND poll_id=?", userID, pollID)
+									.executeAndGetIntList();
 						}
 					}
 				}
@@ -927,15 +923,16 @@ public class PostStorage{
 					queryParts.add("SELECT "+origPost.authorID+" AS uid");
 				}
 			}
-			PreparedStatement stmt=conn.prepareStatement("SELECT DISTINCT IFNULL(ap_shared_inbox, ap_inbox) FROM users JOIN ("+
+			try(PreparedStatement stmt=conn.prepareStatement("SELECT DISTINCT IFNULL(ap_shared_inbox, ap_inbox) FROM users JOIN ("+
 					String.join(" UNION ", queryParts)+
-					") AS related_users ON users.id=related_users.uid AND ap_inbox IS NOT NULL");
-			if(post.isLocal())
-				stmt.setBytes(1, Utils.serializeIntList(post.getReplyKeyForReplies()));
-			try(ResultSet res=stmt.executeQuery()){
-				while(res.next()){
-					URI uri=URI.create(res.getString(1));
-					inboxes.add(uri);
+					") AS related_users ON users.id=related_users.uid AND ap_inbox IS NOT NULL")){
+				if(post.isLocal())
+					stmt.setBytes(1, Utils.serializeIntList(post.getReplyKeyForReplies()));
+				try(ResultSet res=stmt.executeQuery()){
+					while(res.next()){
+						URI uri=URI.create(res.getString(1));
+						inboxes.add(uri);
+					}
 				}
 			}
 		}
@@ -946,27 +943,26 @@ public class PostStorage{
 	public static List<URI> getImmediateReplyActivityPubIDs(List<Integer> replyKey, int offset, int count, int[] total) throws SQLException{
 		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
 			byte[] serializedKey=Utils.serializeIntList(replyKey);
-			PreparedStatement stmt=conn.prepareStatement("SELECT count(*) FROM wall_posts WHERE reply_key=?");
-			stmt.setBytes(1, serializedKey);
-			try(ResultSet res=stmt.executeQuery()){
-				res.next();
-				total[0]=res.getInt(1);
-			}
-			stmt=conn.prepareStatement("SELECT ap_id, id FROM wall_posts WHERE reply_key=? ORDER BY created_at ASC LIMIT ?,?");
-			stmt.setBytes(1, serializedKey);
-			stmt.setInt(2, offset);
-			stmt.setInt(3, count);
-			try(ResultSet res=stmt.executeQuery()){
-				ArrayList<URI> replies=new ArrayList<>();
-				while(res.next()){
-					String apID=res.getString(1);
-					if(apID!=null)
-						replies.add(URI.create(apID));
-					else
-						replies.add(Config.localURI("/posts/"+res.getInt(2)));
-				}
-				return replies;
-			}
+			total[0]=new SQLQueryBuilder(conn)
+					.selectFrom("wall_posts")
+					.count()
+					.where("reply_key=?", (Object) serializedKey)
+					.executeAndGetInt();
+
+			return new SQLQueryBuilder(conn)
+					.selectFrom("wall_posts")
+					.columns("ap_id", "id")
+					.where("reply_key=?", (Object) serializedKey)
+					.limit(count, offset)
+					.orderBy("created_at ASC")
+					.executeAsStream(res->{
+						String apID=res.getString(1);
+						if(apID!=null)
+							return URI.create(apID);
+						else
+							return Config.localURI("/posts/"+res.getInt(2));
+					})
+					.toList();
 		}
 	}
 

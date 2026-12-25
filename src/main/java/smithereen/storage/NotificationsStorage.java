@@ -63,45 +63,37 @@ public class NotificationsStorage{
 	public static void deleteNotificationsForObject(@NotNull Notification.ObjectType type, long objID) throws SQLException{
 		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
 			conn.createStatement().execute("LOCK TABLES `notifications` WRITE");
-			PreparedStatement stmt=conn.prepareStatement("SELECT DISTINCT `owner_id` FROM `notifications` WHERE (`object_type`=? AND `object_id`=?) OR (`related_object_type`=? AND `related_object_id`=?)");
-			stmt.setInt(1, type.ordinal());
-			stmt.setInt(3, type.ordinal());
-			stmt.setLong(2, objID);
-			stmt.setLong(4, objID);
-			try(ResultSet res=stmt.executeQuery()){
-				while(res.next()){
-					userNotificationsCache.remove(res.getInt(1));
-				}
-			}
-			stmt=conn.prepareStatement("DELETE FROM `notifications` WHERE (`object_type`=? AND `object_id`=?) OR (`related_object_type`=? AND `related_object_id`=?)");
-			stmt.setInt(1, type.ordinal());
-			stmt.setInt(3, type.ordinal());
-			stmt.setLong(2, objID);
-			stmt.setLong(4, objID);
-			stmt.execute();
+			try{
+				new SQLQueryBuilder(conn)
+						.selectFrom("notifications")
+						.columns("owner_id")
+						.where("(`object_type`=? AND `object_id`=?) OR (`related_object_type`=? AND `related_object_id`=?)", type, objID, type, objID)
+						.executeAndGetIntStream()
+						.forEach(userNotificationsCache::remove);
 
-			conn.createStatement().execute("UNLOCK TABLES");
+				new SQLQueryBuilder(conn)
+						.deleteFrom("notifications")
+						.where("(`object_type`=? AND `object_id`=?) OR (`related_object_type`=? AND `related_object_id`=?)", type, objID, type, objID)
+						.executeNoResult();
+			}finally{
+				conn.createStatement().execute("UNLOCK TABLES");
+			}
 		}
 	}
 
 	public static void deleteNotification(@NotNull Notification.ObjectType objType, long objID, @NotNull Notification.Type type, int actorID) throws SQLException{
 		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
-			PreparedStatement stmt=conn.prepareStatement("SELECT `owner_id` FROM `notifications` WHERE `object_type`=? AND `object_id`=? AND `type`=? AND `actor_id`=?");
-			stmt.setInt(1, objType.ordinal());
-			stmt.setLong(2, objID);
-			stmt.setInt(3, type.ordinal());
-			stmt.setInt(4, actorID);
-			try(ResultSet res=stmt.executeQuery()){
-				if(!res.next())
-					return;
-				userNotificationsCache.remove(res.getInt(1));
-			}
-			stmt=conn.prepareStatement("DELETE FROM `notifications` WHERE `object_type`=? AND `object_id`=? AND `type`=? AND `actor_id`=?");
-			stmt.setInt(1, objType.ordinal());
-			stmt.setLong(2, objID);
-			stmt.setInt(3, type.ordinal());
-			stmt.setInt(4, actorID);
-			stmt.execute();
+			new SQLQueryBuilder(conn)
+					.selectFrom("notifications")
+					.columns("owner_id")
+					.where("`object_type`=? AND `object_id`=? AND `type`=? AND `actor_id`=?", objType, objID, type, actorID)
+					.executeAndGetIntStream()
+					.forEach(userNotificationsCache::remove);
+
+			new SQLQueryBuilder(conn)
+					.deleteFrom("notifications")
+					.where("`object_type`=? AND `object_id`=? AND `type`=? AND `actor_id`=?", objType, objID, type, actorID)
+					.executeNoResult();
 		}
 	}
 

@@ -325,14 +325,15 @@ public class Config{
 
 	public static void updateInDatabase(Map<String, String> values) throws SQLException{
 		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
-			PreparedStatement stmt=conn.prepareStatement("INSERT INTO config (`key`, `value`) VALUES "+String.join(", ", Collections.nCopies(values.size(), "(?, ?)"))+" ON DUPLICATE KEY UPDATE `value`=values(`value`)");
-			int i=1;
-			for(Map.Entry<String, String> e: values.entrySet()){
-				stmt.setString(i, e.getKey());
-				stmt.setString(i+1, e.getValue());
-				i+=2;
+			try(PreparedStatement stmt=conn.prepareStatement("INSERT INTO config (`key`, `value`) VALUES "+String.join(", ", Collections.nCopies(values.size(), "(?, ?)"))+" ON DUPLICATE KEY UPDATE `value`=values(`value`)")){
+				int i=1;
+				for(Map.Entry<String, String> e: values.entrySet()){
+					stmt.setString(i, e.getKey());
+					stmt.setString(i+1, e.getValue());
+					i+=2;
+				}
+				stmt.execute();
 			}
-			stmt.execute();
 		}
 	}
 

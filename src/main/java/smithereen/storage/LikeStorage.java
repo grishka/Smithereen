@@ -168,11 +168,11 @@ public class LikeStorage{
 	}
 
 	public static Like getByID(int id) throws SQLException{
-		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
-			PreparedStatement stmt=conn.prepareStatement("SELECT user_id, object_id, object_type FROM likes WHERE id=?");
-			stmt.setInt(1, id);
-			try(ResultSet res=stmt.executeQuery()){
-				if(res.next()){
+		return new SQLQueryBuilder()
+				.selectFrom("likes")
+				.columns("user_id", "object_id", "object_type")
+				.where("id=?", id)
+				.executeAndGetSingleObject(res->{
 					int userID=res.getInt(1);
 					User user=UserStorage.getById(userID);
 					if(user instanceof ForeignUser)
@@ -182,10 +182,7 @@ public class LikeStorage{
 					like.object=new LinkOrObject(Config.localURI("/posts/"+res.getInt(2)));
 					like.actor=new LinkOrObject(Config.localURI("/users/"+userID));
 					return like;
-				}
-				return null;
-			}
-		}
+				});
 	}
 
 	public static PaginatedList<Long> getLikedObjectIDs(int ownerID, Like.ObjectType type, int offset, int count) throws SQLException{

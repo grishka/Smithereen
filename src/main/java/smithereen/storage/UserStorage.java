@@ -286,13 +286,13 @@ public class UserStorage{
 
 	public static FriendshipStatus getFriendshipStatus(int selfUserID, int targetUserID) throws SQLException{
 		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
-			PreparedStatement stmt=conn.prepareStatement("SELECT `follower_id`,`followee_id`,`mutual`,`accepted` FROM `followings` WHERE (`follower_id`=? AND `followee_id`=?) OR (`follower_id`=? AND `followee_id`=?) LIMIT 1");
-			stmt.setInt(1, selfUserID);
-			stmt.setInt(2, targetUserID);
-			stmt.setInt(3, targetUserID);
-			stmt.setInt(4, selfUserID);
 			FriendshipStatus status;
-			try(ResultSet res=stmt.executeQuery()){
+			try(ResultSet res=new SQLQueryBuilder(conn)
+				.selectFrom("followings")
+				.columns("follower_id", "followee_id", "mutual", "accepted")
+				.where("(follower_id=? AND followee_id=?) OR (follower_id=? AND followee_id=?)", selfUserID, targetUserID, targetUserID, selfUserID)
+				.limit(1, 0)
+				.execute()){
 				if(res.next()){
 					boolean mutual=res.getBoolean(3);
 					boolean accepted=res.getBoolean(4);
@@ -309,23 +309,19 @@ public class UserStorage{
 				}
 			}
 
-			stmt=conn.prepareStatement("SELECT count(*) FROM `friend_requests` WHERE `from_user_id`=? AND `to_user_id`=?");
+			SQLQueryBuilder b=new SQLQueryBuilder(conn)
+					.selectFrom("friend_requests")
+					.count();
 			if(status==FriendshipStatus.FOLLOWING){
-				stmt.setInt(1, selfUserID);
-				stmt.setInt(2, targetUserID);
+				b.where("`from_user_id`=? AND `to_user_id`=?", selfUserID, targetUserID);
 			}else{
-				stmt.setInt(2, selfUserID);
-				stmt.setInt(1, targetUserID);
+				b.where("`from_user_id`=? AND `to_user_id`=?", targetUserID, selfUserID);
 			}
-			try(ResultSet res=stmt.executeQuery()){
-				res.next();
-				int count=res.getInt(1);
-				if(count==1){
-					if(status==FriendshipStatus.FOLLOWING)
-						return FriendshipStatus.REQUEST_SENT;
-					else
-						return FriendshipStatus.REQUEST_RECVD;
-				}
+			if(b.executeAndGetInt()==1){
+				if(status==FriendshipStatus.FOLLOWING)
+					return FriendshipStatus.REQUEST_SENT;
+				else
+					return FriendshipStatus.REQUEST_RECVD;
 			}
 			return status;
 		}
@@ -514,20 +510,17 @@ public class UserStorage{
 	}
 
 	public static List<URI> getActivityPubFriendList(int userID, int offset, int count) throws SQLException{
-		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
-			PreparedStatement stmt=conn.prepareStatement("SELECT followee_id, ap_id FROM followings JOIN `users` ON followee_id=users.id WHERE follower_id=? AND mutual=1 ORDER BY followee_id ASC LIMIT ? OFFSET ?");
-			stmt.setInt(1, userID);
-			stmt.setInt(2, count);
-			stmt.setInt(3, offset);
-			try(ResultSet res=stmt.executeQuery()){
-				ArrayList<URI> ids=new ArrayList<>();
-				while(res.next()){
+		return new SQLQueryBuilder()
+				.selectFrom("followings")
+				.columns("followee_id", "ap_id")
+				.join("JOIN `users` ON followee_id=users.id")
+				.where("follower_id=? AND mutual=1", userID)
+				.limit(count, offset)
+				.executeAsStream(res->{
 					String apID=res.getString(2);
-					ids.add(apID==null ? Config.localURI("/users/"+res.getInt(1)) : URI.create(apID));
-				}
-				return ids;
-			}
-		}
+					return apID==null ? Config.localURI("/users/"+res.getInt(1)) : URI.create(apID);
+				})
+				.toList();
 	}
 
 	public static int getUserFriendsCount(int userID) throws SQLException{
@@ -573,12 +566,12 @@ public class UserStorage{
 	}
 
 	public static int getMutualFriendsCount(int userID, int otherUserID) throws SQLException{
-		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
-			PreparedStatement stmt=conn.prepareStatement("SELECT COUNT(*) FROM followings AS friends1 INNER JOIN followings AS friends2 ON friends1.followee_id=friends2.followee_id WHERE friends1.follower_id=? AND friends2.follower_id=? AND friends1.mutual=1 AND friends2.mutual=1");
-			stmt.setInt(1, userID);
-			stmt.setInt(2, otherUserID);
-			return DatabaseUtils.oneFieldToInt(stmt.executeQuery());
-		}
+		return new SQLQueryBuilder()
+				.selectFrom("followings")
+				.count()
+				.join("AS friends1 INNER JOIN followings AS friends2 ON friends1.followee_id=friends2.followee_id")
+				.where("friends1.follower_id=? AND friends2.follower_id=? AND friends1.mutual=1 AND friends2.mutual=1", userID, otherUserID)
+				.executeAndGetInt();
 	}
 
 	public static PaginatedList<User> getRandomMutualFriendsForProfile(int userID, int otherUserID, int count) throws SQLException{
@@ -689,10 +682,11 @@ public class UserStorage{
 		boolean[] result={true};
 		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
 			DatabaseUtils.doWithTransaction(conn, ()->{
-				PreparedStatement stmt=conn.prepareStatement("DELETE FROM `friend_requests` WHERE `from_user_id`=? AND `to_user_id`=?");
-				stmt.setInt(1, targetUserID);
-				stmt.setInt(2, userID);
-				if(stmt.executeUpdate()!=1){
+				int numRows=new SQLQueryBuilder(conn)
+						.deleteFrom("friend_requests")
+						.where("`from_user_id`=? AND `to_user_id`=?", targetUserID, userID)
+						.executeUpdate();
+				if(numRows!=1){
 					conn.createStatement().execute("ROLLBACK");
 					result[0]=false;
 					return;
@@ -715,15 +709,12 @@ public class UserStorage{
 						.selectExpr("MAX(hints_rank)+20")
 						.where("follower_id=?", targetUserID)
 						.executeAndGetInt();
-				stmt=SQLQueryBuilder.prepareStatement(conn, "UPDATE `followings` SET `mutual`=1, added_at=CURRENT_TIMESTAMP(), hints_rank=? WHERE `follower_id`=? AND `followee_id`=?", hintsRank, targetUserID, userID);
-				try{
+				try(PreparedStatement stmt=SQLQueryBuilder.prepareStatement(conn, "UPDATE `followings` SET `mutual`=1, added_at=CURRENT_TIMESTAMP(), hints_rank=? WHERE `follower_id`=? AND `followee_id`=?", hintsRank, targetUserID, userID)){
 					if(stmt.executeUpdate()!=1){
 						conn.createStatement().execute("ROLLBACK");
 						result[0]=false;
 						return;
 					}
-				}finally{
-					stmt.close();
 				}
 				new SQLQueryBuilder(conn)
 						.update("users")
@@ -802,25 +793,21 @@ public class UserStorage{
 		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
 			conn.createStatement().execute("START TRANSACTION");
 			try{
-				boolean mutual=false;
-				PreparedStatement stmt=conn.prepareStatement("SELECT count(*) FROM `followings` WHERE `follower_id`=? AND `followee_id`=?");
-				stmt.setInt(1, targetUserID);
-				stmt.setInt(2, userID);
-				try(ResultSet res=stmt.executeQuery()){
-					res.next();
-					mutual=res.getInt(1)==1;
-				}
-				stmt.setInt(1, userID);
-				stmt.setInt(2, targetUserID);
-				try(ResultSet res=stmt.executeQuery()){
-					res.next();
-					if(res.getInt(1)==1){
-						if(ignoreAlreadyFollowing){
-							conn.createStatement().execute("ROLLBACK");
-							return;
-						}
-						throw new SQLException("Already following");
+				boolean mutual=new SQLQueryBuilder(conn)
+						.selectFrom("followings")
+						.count()
+						.where("`follower_id`=? AND `followee_id`=?", targetUserID, userID)
+						.executeAndGetInt()==1;
+				if(new SQLQueryBuilder(conn)
+						.selectFrom("followings")
+						.count()
+						.where("`follower_id`=? AND `followee_id`=?", userID, targetUserID)
+						.executeAndGetInt()==1){
+					if(ignoreAlreadyFollowing){
+						conn.createStatement().execute("ROLLBACK");
+						return;
 					}
+					throw new SQLException("Already following");
 				}
 
 				new SQLQueryBuilder(conn)
@@ -1150,24 +1137,23 @@ public class UserStorage{
 						.executeAndGetInt();
 			}
 			if(count>0){
-				PreparedStatement stmt=conn.prepareStatement("SELECT `ap_id`,`id` FROM `followings` INNER JOIN `users` ON `users`.`id`=`"+fld1+"` WHERE `"+fld2+"`=? AND `accepted`=1 LIMIT ? OFFSET ?");
-				stmt.setInt(1, userID);
-				stmt.setInt(2, count);
-				stmt.setInt(3, offset);
-				ArrayList<URI> list=new ArrayList<>();
-				try(ResultSet res=stmt.executeQuery()){
-					while(res.next()){
-						String _u=res.getString(1);
-						if(_u==null){
-							list.add(Config.localURI("/users/"+res.getInt(2)));
-						}else{
-							list.add(URI.create(_u));
-						}
-					}
-				}
-				return list;
+				return new SQLQueryBuilder(conn)
+						.selectFrom("followings")
+						.columns("ap_id", "id")
+						.join("INNER JOIN `users` ON `users`.`id`=`"+fld1+"`")
+						.where("`"+fld2+"`=? AND `accepted`=1", userID)
+						.limit(count, offset)
+						.executeAsStream(res->{
+							String _u=res.getString(1);
+							if(_u==null){
+								return Config.localURI("/users/"+res.getInt(2));
+							}else{
+								return URI.create(_u);
+							}
+						})
+						.toList();
 			}
-			return Collections.emptyList();
+			return List.of();
 		}
 	}
 
@@ -1197,18 +1183,13 @@ public class UserStorage{
 		Account acc=accountCache.get(id);
 		if(acc!=null)
 			return acc;
-		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
-			PreparedStatement stmt=conn.prepareStatement("SELECT * FROM accounts WHERE id=?");
-			stmt.setInt(1, id);
-			try(ResultSet res=stmt.executeQuery()){
-				if(res.next()){
-					acc=Account.fromResultSet(res);
-					accountCache.put(acc.id, acc);
-					return acc;
-				}
-			}
-		}
-		return null;
+		acc=new SQLQueryBuilder()
+				.selectFrom("accounts")
+				.where("id=?", id)
+				.executeAndGetSingleObject(Account::fromResultSet);
+		if(acc!=null)
+			accountCache.put(acc.id, acc);
+		return acc;
 	}
 
 	public static Map<Integer, Account> getAccounts(Collection<Integer> ids) throws SQLException{

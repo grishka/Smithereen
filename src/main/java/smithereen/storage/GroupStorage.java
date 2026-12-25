@@ -798,24 +798,27 @@ public class GroupStorage{
 
 	public static PaginatedList<URI> getUserGroupIDs(int userID, int offset, int count) throws SQLException{
 		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
-			PreparedStatement stmt=conn.prepareStatement("SELECT count(*) FROM group_memberships JOIN `groups` ON group_id=`groups`.id WHERE user_id=? AND accepted=1 AND `groups`.`type`=0 AND `groups`.`access_type`<>2");
-			stmt.setInt(1, userID);
-			int total=DatabaseUtils.oneFieldToInt(stmt.executeQuery());
+			int total=new SQLQueryBuilder(conn)
+					.selectFrom("group_memberships")
+					.count()
+					.join("JOIN `groups` ON group_id=`groups`.id")
+					.where("user_id=? AND accepted=1 AND `groups`.`type`=0 AND `groups`.`access_type`<>2", userID)
+					.executeAndGetInt();
 			if(total==0)
 				return new PaginatedList<>(Collections.emptyList(), 0);
 
-			stmt=conn.prepareStatement("SELECT group_id, ap_id FROM group_memberships JOIN `groups` ON group_id=id WHERE user_id=? AND accepted=1 AND `groups`.`type`=0 AND `groups`.`access_type`<>2 LIMIT ? OFFSET ?");
-			stmt.setInt(1, userID);
-			stmt.setInt(2, count);
-			stmt.setInt(3, offset);
-			try(ResultSet res=stmt.executeQuery()){
-				ArrayList<URI> list=new ArrayList<>();
-				while(res.next()){
-					String apID=res.getString(2);
-					list.add(apID!=null ? URI.create(apID) : Config.localURI("/groups/"+res.getInt(1)));
-				}
-				return new PaginatedList<>(list, total);
-			}
+			List<URI> ids=new SQLQueryBuilder(conn)
+					.selectFrom("group_memberships")
+					.columns("group_id", "ap_id")
+					.join("JOIN `groups` ON group_id=`groups`.id")
+					.where("user_id=? AND accepted=1 AND `groups`.`type`=0 AND `groups`.`access_type`<>2", userID)
+					.limit(count, offset)
+					.executeAsStream(res->{
+						String apID=res.getString(2);
+						return apID!=null ? URI.create(apID) : Config.localURI("/groups/"+res.getInt(1));
+					})
+					.toList();
+			return new PaginatedList<>(ids, total);
 		}
 	}
 
@@ -841,42 +844,41 @@ public class GroupStorage{
 
 	public static PaginatedList<URI> getGroupMemberURIs(int groupID, boolean tentative, int offset, int count) throws SQLException{
 		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
-			int total=new SQLQueryBuilder(conn).selectFrom("group_memberships").count().where("group_id=? AND accepted=1 AND tentative=?", groupID, tentative).executeAndGetInt();
-			if(count>0){
-				PreparedStatement stmt=conn.prepareStatement("SELECT `ap_id`,`id` FROM `group_memberships` INNER JOIN `users` ON `users`.`id`=`user_id` WHERE `group_id`=? AND `accepted`=1 AND tentative=? LIMIT ? OFFSET ?");
-				stmt.setInt(1, groupID);
-				stmt.setBoolean(2, tentative);
-				stmt.setInt(3, count);
-				stmt.setInt(4, offset);
-				ArrayList<URI> list=new ArrayList<>();
-				try(ResultSet res=stmt.executeQuery()){
-					while(res.next()){
+			int total=new SQLQueryBuilder(conn)
+					.selectFrom("group_memberships")
+					.count()
+					.where("group_id=? AND accepted=1 AND tentative=?", groupID, tentative)
+					.executeAndGetInt();
+			if(count==0 || total==0)
+				return new PaginatedList<>(List.of(), total, offset, count);
+
+			List<URI> ids=new SQLQueryBuilder(conn)
+					.selectFrom("group_memberships")
+					.columns("ap_id", "id")
+					.join("INNER JOIN `users` ON `users`.`id`=`user_id`")
+					.where("group_id=? AND accepted=1 AND tentative=?", groupID, tentative)
+					.limit(count, offset)
+					.executeAsStream(res->{
 						String _u=res.getString(1);
 						if(_u==null){
-							list.add(Config.localURI("/users/"+res.getInt(2)));
+							return Config.localURI("/users/"+res.getInt(2));
 						}else{
-							list.add(URI.create(_u));
+							return URI.create(_u);
 						}
-					}
-				}
-				return new PaginatedList<>(list, total, offset, count);
-			}
-			return new PaginatedList<>(Collections.emptyList(), total, offset, count);
+					})
+					.toList();
+			return new PaginatedList<>(ids, total, offset, count);
 		}
 	}
 
 	public static List<URI> getGroupMemberInboxes(int groupID) throws SQLException{
-		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
-			PreparedStatement stmt=conn.prepareStatement("SELECT DISTINCT IFNULL(ap_shared_inbox, ap_inbox) FROM `users` WHERE id IN (SELECT user_id FROM group_memberships WHERE group_id=? AND accepted=1) AND ap_inbox IS NOT NULL");
-			stmt.setInt(1, groupID);
-			ArrayList<URI> inboxes=new ArrayList<>();
-			try(ResultSet res=stmt.executeQuery()){
-				while(res.next()){
-					inboxes.add(URI.create(res.getString(1)));
-				}
-				return inboxes;
-			}
-		}
+		return new SQLQueryBuilder()
+				.selectFrom("users")
+				.distinct()
+				.selectExpr("IFNULL(ap_shared_inbox, ap_inbox)")
+				.where("id IN (SELECT user_id FROM group_memberships WHERE group_id=? AND accepted=1) AND ap_inbox IS NOT NULL", groupID)
+				.executeAsStream(res->URI.create(res.getString(1)))
+				.toList();
 	}
 
 	public static Group.AdminLevel getGroupMemberAdminLevel(int groupID, int userID) throws SQLException{
