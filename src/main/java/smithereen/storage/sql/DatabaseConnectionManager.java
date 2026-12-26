@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.concurrent.Semaphore;
 
@@ -86,8 +87,12 @@ public class DatabaseConnectionManager{
 		LOG.trace("Opening new database connection");
 		Connection conn=DriverManager.getConnection("jdbc:mysql://"+Config.dbHost+"/"+Config.dbName+"?serverTimezone=GMT&connectionTimeZone=GMT&useUnicode=true&characterEncoding=UTF-8&forceConnectionTimeZoneToSession=true&useSSL=false&allowPublicKeyRetrieval=true",
 				Config.dbUser, Config.dbPassword);
-		conn.createStatement().execute("SET @@SQL_MODE = REPLACE(@@SQL_MODE, 'STRICT_TRANS_TABLES', '')");
-		conn.createStatement().execute("SET @@session.time_zone='+00:00'");
+		try(Statement stmt=conn.createStatement()){
+			stmt.execute("SET @@SQL_MODE = REPLACE(@@SQL_MODE, 'STRICT_TRANS_TABLES', '')");
+		}
+		try(Statement stmt=conn.createStatement()){
+			stmt.execute("SET @@session.time_zone='+00:00'");
+		}
 		return conn;
 	}
 
@@ -98,7 +103,9 @@ public class DatabaseConnectionManager{
 	}
 
 	private static void validateConnection(Connection conn) throws SQLException{
-		conn.createStatement().execute("/* ping */");
+		try(Statement stmt=conn.createStatement()){
+			stmt.execute("/* ping */");
+		}
 	}
 
 	public static void closeUnusedConnections(){

@@ -687,7 +687,7 @@ public class UserStorage{
 						.where("`from_user_id`=? AND `to_user_id`=?", targetUserID, userID)
 						.executeUpdate();
 				if(numRows!=1){
-					conn.createStatement().execute("ROLLBACK");
+					conn.executeSQL("ROLLBACK");
 					result[0]=false;
 					return;
 				}
@@ -711,7 +711,7 @@ public class UserStorage{
 						.executeAndGetInt();
 				try(PreparedStatement stmt=SQLQueryBuilder.prepareStatement(conn, "UPDATE `followings` SET `mutual`=1, added_at=CURRENT_TIMESTAMP(), hints_rank=? WHERE `follower_id`=? AND `followee_id`=?", hintsRank, targetUserID, userID)){
 					if(stmt.executeUpdate()!=1){
-						conn.createStatement().execute("ROLLBACK");
+						conn.executeSQL("ROLLBACK");
 						result[0]=false;
 						return;
 					}
@@ -791,7 +791,7 @@ public class UserStorage{
 
 	public static void followUser(int userID, int targetUserID, boolean accepted, boolean ignoreAlreadyFollowing, boolean updateNumbers) throws SQLException{
 		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
-			conn.createStatement().execute("START TRANSACTION");
+			conn.executeSQL("START TRANSACTION");
 			try{
 				boolean mutual=new SQLQueryBuilder(conn)
 						.selectFrom("followings")
@@ -804,7 +804,7 @@ public class UserStorage{
 						.where("`follower_id`=? AND `followee_id`=?", userID, targetUserID)
 						.executeAndGetInt()==1){
 					if(ignoreAlreadyFollowing){
-						conn.createStatement().execute("ROLLBACK");
+						conn.executeSQL("ROLLBACK");
 						return;
 					}
 					throw new SQLException("Already following");
@@ -847,9 +847,9 @@ public class UserStorage{
 				cache.remove(targetUserID);
 				cache.remove(userID);
 
-				conn.createStatement().execute("COMMIT");
+				conn.executeSQL("COMMIT");
 			}catch(SQLException x){
-				conn.createStatement().execute("ROLLBACK");
+				conn.executeSQL("ROLLBACK");
 				throw new SQLException(x);
 			}
 		}

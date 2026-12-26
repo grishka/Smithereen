@@ -74,7 +74,7 @@ public class GroupStorage{
 		int id;
 		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
 			try{
-				conn.createStatement().execute("START TRANSACTION");
+				conn.executeSQL("START TRANSACTION");
 
 				KeyPairGenerator kpg=KeyPairGenerator.getInstance("RSA");
 				kpg.initialize(2048);
@@ -122,11 +122,11 @@ public class GroupStorage{
 						.value("group_id", id)
 						.executeNoResult();
 			}catch(Exception x){
-				conn.createStatement().execute("ROLLBACK");
+				conn.executeSQL("ROLLBACK");
 				throw new SQLException(x);
 			}
 			SessionStorage.removeFromUserPermissionsCache(userID);
-			conn.createStatement().execute("COMMIT");
+			conn.executeSQL("COMMIT");
 		}
 		return id;
 	}

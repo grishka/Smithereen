@@ -392,7 +392,7 @@ public class MediaCache{
 						sizeNeeded=cacheSize-Config.mediaCacheMaxSize;
 					}
 					while(sizeNeeded>0){
-						try(ResultSet res=conn.createStatement().executeQuery("SELECT * FROM `media_cache` ORDER BY `last_access` ASC LIMIT 100")){
+						try(ResultSet res=new SQLQueryBuilder(conn).selectFrom("media_cache").orderBy("last_access ASC").limit(100, 0).execute()){
 							while(res.next()){
 								Item item=itemFromResultSet(res);
 								item.deleteFiles();
@@ -407,7 +407,7 @@ public class MediaCache{
 						}
 						LOG.debug("Deleting from media cache: {}", deletedKeys);
 						if(!deletedKeys.isEmpty()){
-							conn.createStatement().execute("DELETE FROM `media_cache` WHERE `url_hash` IN ("+String.join(",", deletedKeys)+")");
+							conn.executeSQL("DELETE FROM `media_cache` WHERE `url_hash` IN ("+String.join(",", deletedKeys)+")");
 						}
 					}
 				}

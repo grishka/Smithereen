@@ -36,4 +36,10 @@ public class DatabaseConnection implements Closeable{
 	public Statement createStatement() throws SQLException{
 		return actualConnection.createStatement();
 	}
+
+	public void executeSQL(String sql) throws SQLException{
+		try(Statement stmt=actualConnection.createStatement()){
+			stmt.execute(sql);
+		}
+	}
 }

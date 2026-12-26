@@ -97,7 +97,7 @@ public class DatabaseUtils{
 
 	public static int insertAndGetID(PreparedStatement stmt) throws SQLException{
 		stmt.execute();
-		try(ResultSet keys=stmt.getGeneratedKeys()){
+		try(stmt; ResultSet keys=stmt.getGeneratedKeys()){
 			keys.next();
 			return keys.getInt(1);
 		}
@@ -240,12 +240,12 @@ public class DatabaseUtils{
 	public static <R> R doWithTransaction(@NotNull DatabaseConnection conn, @NotNull SQLRunnable<R> r) throws SQLException{
 		boolean success=false;
 		try{
-			conn.createStatement().execute("START TRANSACTION");
+			conn.executeSQL("START TRANSACTION");
 			R result=r.run();
 			success=true;
 			return result;
 		}finally{
-			conn.createStatement().execute(success ? "COMMIT" : "ROLLBACK");
+			conn.executeSQL(success ? "COMMIT" : "ROLLBACK");
 		}
 	}
 

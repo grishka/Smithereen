@@ -231,6 +231,7 @@ public class PostStorage{
 								.where("id=?", existing.poll.id)
 								.createStatement();
 						stmt.execute();
+						stmt.close();
 						post.poll.id=existing.poll.id;
 
 						if(post.poll.options.get(0).activityPubID!=null){ // Match options using IDs
@@ -309,6 +310,7 @@ public class PostStorage{
 					}
 				}else{
 					stmt.execute();
+					stmt.close();
 					post.id=existing.id;
 				}
 			});
@@ -610,7 +612,7 @@ public class PostStorage{
 					.executeNoResult();
 
 			if(post.getReplyLevel()>0){
-				conn.createStatement().execute("UPDATE wall_posts SET reply_count=GREATEST(1, reply_count)-1 WHERE id IN ("+post.replyKey.stream().map(String::valueOf).collect(Collectors.joining(","))+")");
+				conn.executeSQL("UPDATE wall_posts SET reply_count=GREATEST(1, reply_count)-1 WHERE id IN ("+post.replyKey.stream().map(String::valueOf).collect(Collectors.joining(","))+")");
 				new SQLQueryBuilder(conn)
 						.update("wall_posts")
 						.valueExpr("immediate_reply_count", "GREATEST(1, immediate_reply_count)-1")

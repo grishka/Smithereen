@@ -62,7 +62,7 @@ public class NotificationsStorage{
 
 	public static void deleteNotificationsForObject(@NotNull Notification.ObjectType type, long objID) throws SQLException{
 		try(DatabaseConnection conn=DatabaseConnectionManager.getConnection()){
-			conn.createStatement().execute("LOCK TABLES `notifications` WRITE");
+			conn.executeSQL("LOCK TABLES `notifications` WRITE");
 			try{
 				new SQLQueryBuilder(conn)
 						.selectFrom("notifications")
@@ -76,7 +76,7 @@ public class NotificationsStorage{
 						.where("(`object_type`=? AND `object_id`=?) OR (`related_object_type`=? AND `related_object_id`=?)", type, objID, type, objID)
 						.executeNoResult();
 			}finally{
-				conn.createStatement().execute("UNLOCK TABLES");
+				conn.executeSQL("UNLOCK TABLES");
 			}
 		}
 	}

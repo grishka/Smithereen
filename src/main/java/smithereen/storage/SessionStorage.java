@@ -237,7 +237,7 @@ public class SessionStorage{
 			}
 		}
 
-		conn.createStatement().execute("COMMIT");
+		conn.executeSQL("COMMIT");
 
 		if(inviterUserID!=0 && ctx!=null){
 			ctx.getNotificationsController().createNotification(UserStorage.getById(inviterUserID), Notification.Type.INVITE_SIGNUP, null, null, UserStorage.getById(userID));
